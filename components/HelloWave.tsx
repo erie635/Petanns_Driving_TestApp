@@ -1,33 +1,37 @@
-import { useEffect } from 'react';
-import { StyleSheet } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
+// components/HelloWave.tsx
+import { useEffect, useRef } from 'react';
+import { Text, StyleSheet } from 'react-native';
+import Animated, { 
+  useSharedValue, 
+  useAnimatedStyle, 
+  withRepeat, 
+  withSequence, 
+  withTiming, 
+  withDelay 
 } from 'react-native-reanimated';
 
-import { ThemedText } from '@/components/ThemedText';
-
 export function HelloWave() {
-  const rotationAnimation = useSharedValue(0);
+  const rotation = useSharedValue(0);
 
   useEffect(() => {
-    rotationAnimation.value = withRepeat(
-      withSequence(withTiming(25, { duration: 150 }), withTiming(0, { duration: 150 })),
-      4 // Run the animation 4 times
+    rotation.value = withRepeat(
+      withSequence(
+        withTiming(10, { duration: 150 }),
+        withTiming(-10, { duration: 150 }),
+        withTiming(0, { duration: 150 })
+      ),
+      -1 // infinite repetition
     );
-  }, [rotationAnimation]);
+  }, []);
 
   const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${rotationAnimation.value}deg` }],
+    transform: [{ rotate: `${rotation.value}deg` }],
   }));
 
   return (
-    <Animated.View style={animatedStyle}>
-      <ThemedText style={styles.text}>👋</ThemedText>
-    </Animated.View>
+    <Animated.Text style={[styles.text, animatedStyle]}>
+      👋
+    </Animated.Text>
   );
 }
 
