@@ -670,7 +670,7 @@ const Questions = ({ onBack, user }) => {
                 style={[styles.button, styles.exitButton]}
                 onPress={handleNavigateToFlashCard}
               >
-                <Text style={styles.textStyle}>Exit to FlashCard</Text>
+                <Text style={styles.textStyle}>Exit</Text>
               </Pressable>
             </View>
           </View>

@@ -71,6 +71,8 @@ export default function TabLayout() {
       <Tabs.Screen name="addcourse" options={{ href: null }} />
        <Tabs.Screen name="Options" options={{ href: null }} />
         <Tabs.Screen name="flashcard" options={{ href: null }} />
+           <Tabs.Screen name="AdminPortal" options={{ href: null }} />
+           <Tabs.Screen name="Ecitizen" options={{ href: null }} />
       
      
     </Tabs>

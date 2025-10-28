@@ -6,7 +6,8 @@ import {
   Alert,
   StyleSheet,
   TouchableOpacity,
-  ActivityIndicator
+  ActivityIndicator,
+  BackHandler
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
@@ -22,6 +23,29 @@ const PaperRevision = () => {
   const [currentUser, setCurrentUser] = useState(null);
   const router = useRouter();
   const auth = getAuth();
+
+  // ✅ SIMPLIFIED NAVIGATION FUNCTION - WORKS THE SAME ON ALL DEVICES
+  const handleNavigateToFlashCard = () => {
+    console.log('🔄 Navigating to Explore/FlashCard...');
+    // Use router.replace for consistent navigation behavior
+    router.push({pathname:"/home", params:{showQuestions: "false"}});
+  };
+
+  // ✅ SIMPLIFIED BACK HANDLER - CONSISTENT BEHAVIOR
+  const handleBackPress = () => {
+    handleNavigateToFlashCard();
+    return true; // Prevent default back behavior
+  };
+
+  // ✅ FIXED BACK BUTTON HANDLER - SIMPLIFIED AND CONSISTENT
+  useEffect(() => {
+    const backHandler = BackHandler.addEventListener(
+      'hardwareBackPress',
+      handleBackPress
+    );
+
+    return () => backHandler.remove();
+  }, []);
 
   // ✅ CHECK CURRENT AUTHENTICATED USER
   useEffect(() => {
@@ -129,7 +153,7 @@ const PaperRevision = () => {
                     { 
                       text: 'Go to Questions', 
                       onPress: () => {
-                        router.push('../(tab)/explore');
+                        handleNavigateToFlashCard();
                       }
                     }
                   ]
@@ -145,7 +169,7 @@ const PaperRevision = () => {
                   { 
                     text: 'Go to Questions', 
                     onPress: () => {
-                      router.push('../(tab)/explore');
+                      handleNavigateToFlashCard();
                     }
                   }
                 ]
@@ -167,7 +191,7 @@ const PaperRevision = () => {
               { 
                 text: 'Go to Questions', 
                 onPress: () => {
-                  router.push('../(tab)/explore');
+                  handleNavigateToFlashCard();
                 }
               }
             ]
@@ -183,7 +207,7 @@ const PaperRevision = () => {
             { 
               text: 'OK', 
               onPress: () => {
-                router.push('../(tab)/explore');
+                handleNavigateToFlashCard();
               }
             }
           ]
@@ -196,10 +220,6 @@ const PaperRevision = () => {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const handleGoToQuestions = () => {
-    router.push('../(tab)/explore');
   };
 
   // ✅ STRICT ACCESS CONTROL - Show loading until verification complete
@@ -219,7 +239,7 @@ const PaperRevision = () => {
     
     return (
       <View style={styles.accessDeniedContainer}>
-        <Text style={styles.accessDeniedTitle}>📚 PaperRevision</Text>
+        <Text style={styles.accessDeniedTitle}>📚 Test Revision</Text>
         <Text style={styles.accessDeniedText}>
           Hello {displayName}, access to PaperRevision is strictly restricted.
         </Text>
@@ -243,9 +263,17 @@ const PaperRevision = () => {
         
         <TouchableOpacity 
           style={styles.goToQuestionsButton}
-          onPress={handleGoToQuestions}
+          onPress={handleNavigateToFlashCard}
         >
           <Text style={styles.goToQuestionsText}>Go to Questions</Text>
+        </TouchableOpacity>
+
+        {/* SIMPLIFIED BACK BUTTON - CONSISTENT BEHAVIOR */}
+        <TouchableOpacity 
+          style={styles.backButton}
+          onPress={handleBackPress}
+        >
+          <Text style={styles.backButtonText}>←</Text>
         </TouchableOpacity>
       </View>
     );
@@ -267,7 +295,15 @@ const PaperRevision = () => {
       <View style={styles.content}>
         {/* Header with User Info */}
         <View style={styles.header}>
-          <Text style={styles.headerText}>📚 PaperRevision</Text>
+          {/* SIMPLIFIED BACK BUTTON - CONSISTENT BEHAVIOR */}
+          <TouchableOpacity 
+            style={styles.backButton}
+            onPress={handleBackPress}
+          >
+            <Text style={styles.backButtonText}>←</Text>
+          </TouchableOpacity>
+
+          <Text style={styles.headerText}>📚 Test Revision</Text>
           {userEmail && (
             <View style={styles.userInfoSection}>
               <Text style={styles.userInfo}>
@@ -640,8 +676,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 8,
+    marginBottom: 12,
   },
   goToQuestionsText: {
+    color: 'white',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  backButton: {
+    backgroundColor: '#6c757d',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignSelf: 'center',
+  },
+  backButtonText: {
     color: 'white',
     fontSize: 14,
     fontWeight: '600',

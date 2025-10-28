@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -8,14 +8,18 @@ import {
   ActivityIndicator,
   ScrollView,
   Pressable,
-  Linking
+  Linking,
+  BackHandler
 } from "react-native";
+import { useRouter } from "expo-router";
 import { GoogleGenAI } from "@google/genai";
+import { trackCourseActivity } from "../config/firebaseConfig";
 
 // Initialize the AI with your API key
 const ai = new GoogleGenAI({ apiKey: process.env.EXPO_PUBLIC_GEMINI_API_KEY });
 
 export default function AddCourse() {
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
   const [courseText, setCourseText] = useState("");
@@ -23,6 +27,27 @@ export default function AddCourse() {
   const [selectedTopics, setSelectedTopics] = useState([]);
   const [searchResult, setSearchResult] = useState("");
   const [apiStatus, setApiStatus] = useState("untested");
+  const [searchStartTime, setSearchStartTime] = useState(null);
+  const [aiSessionStartTime, setAiSessionStartTime] = useState(null);
+
+  // ✅ ADDED: Back button handler
+  const handleBackPress = () => {
+    console.log("🔙 Back button pressed - navigating to NoCourse");
+    router.back(); // Navigate back to previous screen (NoCourse)
+    return true; // Prevent default back behavior
+  };
+
+  useEffect(() => {
+    // ✅ ADDED: BackHandler event listener
+    const backHandler = BackHandler.addEventListener(
+      'hardwareBackPress',
+      handleBackPress
+    );
+
+    return () => {
+      backHandler.remove();
+    };
+  }, []);
 
   // Function to call the actual Gemini API
   const callGeminiAPI = async (prompt) => {
@@ -102,9 +127,15 @@ export default function AddCourse() {
     }
 
     setLoading(true);
+    const startTime = Date.now();
     try {
       const generatedTopics = await generateTopicsWithAPI(courseText);
       setTopics(generatedTopics);
+      
+      // ✅ ADDED: Track course creation activity
+      await trackCourseActivity.create(courseText, generatedTopics.length, selectedTopics);
+      console.log("✅ Course generation activity tracked");
+      
     } catch (error) {
       alert("Failed to generate topics. Please try again.");
       console.error("Generation Error:", error);
@@ -121,18 +152,33 @@ export default function AddCourse() {
 
     if (searchResult) {
       setSearchResult("");
+      setSearchStartTime(null);
       return;
     }
 
     setSearchLoading(true);
+    const searchStart = Date.now();
+    setSearchStartTime(searchStart);
+    
     try {
+      // ✅ ADDED: Track search activity
+      await trackCourseActivity.search(courseText, 0);
+      console.log("✅ Search activity tracked");
+      
       const result = await searchTopicWithAPI(courseText);
       setSearchResult(result);
+      
+      // ✅ ADDED: Track AI session duration
+      const searchDuration = Math.floor((Date.now() - searchStart) / 1000); // Convert to seconds
+      await trackCourseActivity.aiSession(searchDuration, courseText);
+      console.log("✅ AI session activity tracked with duration:", searchDuration, "seconds");
+      
     } catch (error) {
       alert("Failed to search topic. Please try again.");
       console.error("Search Error:", error);
     } finally {
       setSearchLoading(false);
+      setSearchStartTime(null);
     }
   };
 
@@ -144,12 +190,19 @@ export default function AddCourse() {
     }
   };
 
-  const createCourse = () => {
+  const createCourse = async () => {
     if (selectedTopics.length === 0) {
       alert("Please select at least one topic");
       return;
     }
+    
+    // ✅ ADDED: Track final course creation with selected topics
+    await trackCourseActivity.create(courseText, topics.length, selectedTopics);
+    console.log("✅ Final course creation tracked with selected topics");
+    
     alert(`Creating course with topics: ${selectedTopics.join(", ")}`);
+    // After creating course, navigate back to NoCourse
+    router.back();
   };
 
   const testApiConnection = async () => {

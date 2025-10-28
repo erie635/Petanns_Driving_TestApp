@@ -7,7 +7,8 @@ import {
   StyleSheet, 
   TouchableOpacity, 
   Animated, 
-  Dimensions 
+  Dimensions,
+  BackHandler
 } from 'react-native';
 import { useRouter } from 'expo-router';
 
@@ -47,7 +48,20 @@ export default function NoCourse({ onCourseAdded, onExploreOptions }) {
         require("../../assets/images/slide6.jpg")
     ];
 
+    // ✅ ADDED: Back button handler for NoCourse screen
+    const handleBackPress = () => {
+        console.log("🔙 Back button pressed in NoCourse - navigating to signIn");
+        router.push('/auth/signIn');
+        return true; // Prevent default back behavior
+    };
+
     useEffect(() => {
+        // ✅ ADDED: BackHandler event listener
+        const backHandler = BackHandler.addEventListener(
+            'hardwareBackPress',
+            handleBackPress
+        );
+
         const interval = setInterval(() => {
             // Slide out to the left - SLOWER
             if (slideAnim) {
@@ -83,6 +97,8 @@ export default function NoCourse({ onCourseAdded, onExploreOptions }) {
             if (interval) {
                 clearInterval(interval);
             }
+            // ✅ ADDED: Clean up BackHandler
+            backHandler.remove();
         };
     }, []);
 
@@ -177,13 +193,13 @@ const styles = StyleSheet.create({
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 16,
+        padding: 1,
     },
     content: {
         alignItems: 'center',
         justifyContent: 'center',
         width: '100%',
-        maxWidth: 450, // Increased from 400 to 450
+       
     },
     image: {
         width: '100%', // Back to 100% to fit container

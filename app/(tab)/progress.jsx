@@ -2,7 +2,7 @@
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, RefreshControl } from "react-native"
 import React, { useState, useEffect } from "react"
 import { useRouter, useFocusEffect } from 'expo-router';
-import { doc, getDoc, collection, query, where, getDocs, orderBy, onSnapshot, updateDoc, addDoc } from 'firebase/firestore';
+import { doc, getDoc, collection, query, where, getDocs, orderBy, onSnapshot, updateDoc, addDoc, setDoc } from 'firebase/firestore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { db, auth } from '../config/firebaseConfig';
 
@@ -100,6 +100,7 @@ export default function Progress() {
   const [liveExamPerformance, setLiveExamPerformance] = useState(null);
   const [recentQuestionResults, setRecentQuestionResults] = useState([]);
   const [debugInfo, setDebugInfo] = useState({});
+  const [has80Percent, setHas80Percent] = useState(false);
   const router = useRouter();
 
   // Enhanced navigation with activity tracking
@@ -171,6 +172,20 @@ export default function Progress() {
     }
   };
 
+  // Real-time 80% exam performance check
+  useEffect(() => {
+    const check80PercentPerformance = () => {
+      const hasHighScore = dailyHistory.some(exam => {
+        const percentage = (exam.score / 42) * 100;
+        return percentage >= 80 && !exam.test;
+      });
+      setHas80Percent(hasHighScore);
+      console.log('🎯 80% Performance Check:', hasHighScore ? 'QUALIFIED FOR NTSA BOOKING' : 'NOT QUALIFIED');
+    };
+
+    check80PercentPerformance();
+  }, [dailyHistory]);
+
   // Debug monitoring
   useEffect(() => {
     const debugData = {
@@ -182,11 +197,12 @@ export default function Progress() {
       courseCreationCount,
       examAttempts,
       aiSessions,
+      has80Percent,
       lastUpdate: new Date().toLocaleTimeString()
     };
     setDebugInfo(debugData);
     console.log('🔄 Real-time Update:', debugData);
-  }, [userActivities, engagementScore, studyTime, searchCount, courseCreationCount, examAttempts, aiSessions]);
+  }, [userActivities, engagementScore, studyTime, searchCount, courseCreationCount, examAttempts, aiSessions, has80Percent]);
 
   // Get current user from Firebase Auth or AsyncStorage
   useEffect(() => {
@@ -237,7 +253,7 @@ export default function Progress() {
     }, [currentUser])
   );
 
-  // Set up real-time listeners when user is available - FIXED VERSION
+  // Set up real-time listeners when user is available - SIMPLIFIED VERSION (No indexes needed)
   useEffect(() => {
     if (!currentUser) {
       setLoading(false);
@@ -245,7 +261,7 @@ export default function Progress() {
     }
 
     const userEmail = currentUser.email;
-    console.log('🎯 Setting up real-time listeners for:', userEmail);
+    console.log('🎯 Setting up simplified real-time listeners for:', userEmail);
 
     let unsubscribeActivities = () => {};
     let unsubscribeExams = () => {};
@@ -253,7 +269,7 @@ export default function Progress() {
 
     const setupListeners = async () => {
       try {
-        // Real-time listener for user activities - SIMPLIFIED QUERY
+        // SIMPLIFIED: Remove orderBy to avoid index requirements
         const activitiesQuery = query(
           collection(db, 'userActivities'),
           where('userEmail', '==', userEmail)
@@ -270,28 +286,29 @@ export default function Progress() {
 
             snapshot.forEach((doc) => {
               const activity = { id: doc.id, ...doc.data() };
-              activitiesData.push(activity);
-              
-              // Count different activity types
-              if (activity.activityType === 'search') {
-                searchCount++;
-                totalStudyTime += Math.max(activity.duration || 4, 4);
-              } else if (activity.activityType === 'course_creation') {
-                courseCreationCount++;
-                totalStudyTime += 10;
-              } else if (activity.activityType === 'ai_session') {
-                aiSessions++;
-                totalStudyTime += activity.duration || 10;
-              } else if (activity.activityType === 'exam_completion') {
-                totalStudyTime += activity.duration || 30;
-              } else if (activity.activityType === 'exam_attempt') {
-                totalStudyTime += 2;
-              } else if (activity.activityType === 'study_session') {
-                totalStudyTime += activity.duration || 0;
+              if (activity.userEmail === userEmail && !activity.test) {
+                activitiesData.push(activity);
+                
+                if (activity.activityType === 'search') {
+                  searchCount++;
+                  totalStudyTime += Math.max(activity.duration || 4, 4);
+                } else if (activity.activityType === 'course_creation') {
+                  courseCreationCount++;
+                  totalStudyTime += 10;
+                } else if (activity.activityType === 'ai_session') {
+                  aiSessions++;
+                  totalStudyTime += activity.duration || 10;
+                } else if (activity.activityType === 'exam_completion') {
+                  totalStudyTime += activity.duration || 30;
+                } else if (activity.activityType === 'exam_attempt') {
+                  totalStudyTime += 2;
+                } else if (activity.activityType === 'study_session') {
+                  totalStudyTime += activity.duration || 0;
+                }
               }
             });
 
-            // Sort activities by timestamp
+            // Sort manually instead of using orderBy
             activitiesData.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
 
             setUserActivities(activitiesData);
@@ -312,17 +329,14 @@ export default function Progress() {
               totalActivities: activitiesData.length
             });
 
-            // Recalculate engagement score
             calculateEngagementMetrics(userEmail, activitiesData);
           },
           (error) => {
             console.error('❌ Real-time activities error:', error);
-            // Fallback: Load activities without real-time
-            loadActivitiesManually(userEmail);
           }
         );
 
-        // Real-time listener for exams - SIMPLIFIED QUERY
+        // SIMPLIFIED: Remove orderBy for exams
         const examsQuery = query(
           collection(db, 'exams'),
           where('userEmail', '==', userEmail)
@@ -334,24 +348,31 @@ export default function Progress() {
             const historyData = [];
             snapshot.forEach((doc) => {
               const examData = { id: doc.id, ...doc.data() };
-              historyData.push(examData);
+              if (examData.userEmail === userEmail && !examData.test) {
+                historyData.push(examData);
+              }
             });
             
-            // Sort by completion date
+            // Sort manually
             historyData.sort((a, b) => new Date(b.completedAt || b.timestamp) - new Date(a.completedAt || a.timestamp));
             
             setDailyHistory(historyData);
             setExamAttempts(historyData.length);
-            console.log('📊 Exam history updated:', historyData.length, 'exams found');
+            
+            // Real-time 80% performance check
+            const hasHighScore = historyData.some(exam => {
+              const percentage = (exam.score / 42) * 100;
+              return percentage >= 80 && !exam.test;
+            });
+            setHas80Percent(hasHighScore);
+            console.log('📊 Exam history updated:', historyData.length, 'exams found, 80% qualified:', hasHighScore);
           },
           (error) => {
             console.error('❌ Real-time exams error:', error);
-            // Fallback: Load exams manually
-            loadExamsManually(userEmail);
           }
         );
 
-        // Real-time listener for question results - SIMPLIFIED QUERY
+        // SIMPLIFIED: Remove orderBy for question results
         const questionResultsQuery = query(
           collection(db, 'questionResults'),
           where('userEmail', '==', userEmail)
@@ -366,20 +387,21 @@ export default function Progress() {
 
             snapshot.forEach((doc) => {
               const result = { id: doc.id, ...doc.data() };
-              questionResults.push(result);
-              
-              if (result.isCorrect) {
-                correctCount++;
+              if (result.userEmail === userEmail && !result.test) {
+                questionResults.push(result);
+                
+                if (result.isCorrect) {
+                  correctCount++;
+                }
+                totalCount++;
               }
-              totalCount++;
             });
 
-            // Sort by timestamp
+            // Sort manually
             questionResults.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
 
             setRecentQuestionResults(questionResults.slice(0, 10));
 
-            // Calculate live performance
             if (totalCount > 0) {
               const accuracy = (correctCount / totalCount) * 100;
               setLiveExamPerformance({
@@ -390,21 +412,12 @@ export default function Progress() {
                 weakAreas: identifyWeakAreas(questionResults)
               });
             }
-
-            console.log('🎯 Live exam performance:', {
-              total: totalCount,
-              correct: correctCount,
-              accuracy: Math.round((correctCount / totalCount) * 100)
-            });
           },
           (error) => {
             console.error('❌ Real-time question results error:', error);
-            // Fallback: Load question results manually
-            loadQuestionResultsManually(userEmail);
           }
         );
 
-        // Load initial user progress
         await loadUserProgress(userEmail);
 
       } catch (error) {
@@ -422,10 +435,13 @@ export default function Progress() {
     };
   }, [currentUser]);
 
-  // Manual loading fallbacks
+  // Manual loading fallbacks - SIMPLIFIED (No indexes needed)
   const loadActivitiesManually = async (userEmail) => {
     try {
-      const q = query(collection(db, 'userActivities'), where('userEmail', '==', userEmail));
+      const q = query(
+        collection(db, 'userActivities'), 
+        where('userEmail', '==', userEmail)
+      );
       const snapshot = await getDocs(q);
       const activitiesData = [];
       let searchCount = 0;
@@ -435,14 +451,17 @@ export default function Progress() {
 
       snapshot.forEach((doc) => {
         const activity = { id: doc.id, ...doc.data() };
-        activitiesData.push(activity);
-        
-        if (activity.activityType === 'search') searchCount++;
-        if (activity.activityType === 'course_creation') courseCreationCount++;
-        if (activity.activityType === 'ai_session') aiSessions++;
-        totalStudyTime += activity.duration || 0;
+        if (activity.userEmail === userEmail && !activity.test) {
+          activitiesData.push(activity);
+          
+          if (activity.activityType === 'search') searchCount++;
+          if (activity.activityType === 'course_creation') courseCreationCount++;
+          if (activity.activityType === 'ai_session') aiSessions++;
+          totalStudyTime += activity.duration || 0;
+        }
       });
 
+      // Sort manually
       activitiesData.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
       
       setUserActivities(activitiesData);
@@ -461,17 +480,32 @@ export default function Progress() {
 
   const loadExamsManually = async (userEmail) => {
     try {
-      const q = query(collection(db, 'exams'), where('userEmail', '==', userEmail));
+      const q = query(
+        collection(db, 'exams'), 
+        where('userEmail', '==', userEmail)
+      );
       const snapshot = await getDocs(q);
       const historyData = [];
       
       snapshot.forEach((doc) => {
-        historyData.push({ id: doc.id, ...doc.data() });
+        const examData = { id: doc.id, ...doc.data() };
+        if (examData.userEmail === userEmail && !examData.test) {
+          historyData.push(examData);
+        }
       });
-      
+
+      // Sort manually
       historyData.sort((a, b) => new Date(b.completedAt || b.timestamp) - new Date(a.completedAt || a.timestamp));
+      
       setDailyHistory(historyData);
       setExamAttempts(historyData.length);
+      
+      // Check for 80% performance
+      const hasHighScore = historyData.some(exam => {
+        const percentage = (exam.score / 42) * 100;
+        return percentage >= 80 && !exam.test;
+      });
+      setHas80Percent(hasHighScore);
     } catch (error) {
       console.error('Error loading exams manually:', error);
     }
@@ -479,7 +513,10 @@ export default function Progress() {
 
   const loadQuestionResultsManually = async (userEmail) => {
     try {
-      const q = query(collection(db, 'questionResults'), where('userEmail', '==', userEmail));
+      const q = query(
+        collection(db, 'questionResults'), 
+        where('userEmail', '==', userEmail)
+      );
       const snapshot = await getDocs(q);
       const questionResults = [];
       let correctCount = 0;
@@ -487,12 +524,16 @@ export default function Progress() {
 
       snapshot.forEach((doc) => {
         const result = { id: doc.id, ...doc.data() };
-        questionResults.push(result);
-        if (result.isCorrect) correctCount++;
-        totalCount++;
+        if (result.userEmail === userEmail && !result.test) {
+          questionResults.push(result);
+          if (result.isCorrect) correctCount++;
+          totalCount++;
+        }
       });
 
+      // Sort manually
       questionResults.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
       setRecentQuestionResults(questionResults.slice(0, 10));
 
       if (totalCount > 0) {
@@ -520,9 +561,9 @@ export default function Progress() {
   // Function to calculate current streak
   const calculateStreak = (questionResults) => {
     let streak = 0;
-    const sortedResults = [...questionResults].sort((a, b) => 
-      new Date(b.timestamp) - new Date(a.timestamp)
-    );
+    const sortedResults = [...questionResults]
+      .filter(result => !result.test)
+      .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
     
     for (let result of sortedResults) {
       if (result.isCorrect) {
@@ -538,16 +579,18 @@ export default function Progress() {
   const identifyWeakAreas = (questionResults) => {
     const topicStats = {};
     
-    questionResults.forEach(result => {
-      const topic = result.topic || 'General';
-      if (!topicStats[topic]) {
-        topicStats[topic] = { total: 0, correct: 0 };
-      }
-      topicStats[topic].total++;
-      if (result.isCorrect) {
-        topicStats[topic].correct++;
-      }
-    });
+    questionResults
+      .filter(result => !result.test)
+      .forEach(result => {
+        const topic = result.topic || 'General';
+        if (!topicStats[topic]) {
+          topicStats[topic] = { total: 0, correct: 0 };
+        }
+        topicStats[topic].total++;
+        if (result.isCorrect) {
+          topicStats[topic].correct++;
+        }
+      });
 
     // Return topics with less than 70% accuracy
     return Object.entries(topicStats)
@@ -575,16 +618,15 @@ export default function Progress() {
           setUserName(userData.displayName);
         }
         
-        // Update engagement score from existing data
         if (userData.engagementScore) {
           setEngagementScore(userData.engagementScore);
         }
       } else {
-        console.log('📝 No user progress document found, creating default');
-        // Create initial user progress document
+        console.log('📝 No user progress document found, creating new one');
+        // Create initial user progress document using setDoc instead of updateDoc
         const initialProgress = {
           email: userEmail,
-          displayName: userName,
+          displayName: userName || userEmail.split('@')[0],
           engagementScore: 5,
           totalStudyTime: 0,
           totalSearches: 0,
@@ -601,15 +643,33 @@ export default function Progress() {
         };
         
         try {
-          await updateDoc(userDocRef, initialProgress, { merge: true });
+          // Use setDoc instead of updateDoc for new documents
+          await setDoc(userDocRef, initialProgress);
           setUserProgress(initialProgress);
           console.log('✅ Initial user progress created');
         } catch (error) {
           console.error('❌ Error creating initial progress:', error);
+          // Fallback: set local state even if Firebase fails
+          setUserProgress(initialProgress);
         }
       }
     } catch (error) {
       console.error('❌ Error loading user progress:', error);
+      // Create a local fallback progress object
+      const fallbackProgress = {
+        email: userEmail,
+        displayName: userName || userEmail.split('@')[0],
+        engagementScore: 5,
+        totalStudyTime: 0,
+        totalSearches: 0,
+        totalCoursesCreated: 0,
+        totalAiSessions: 0,
+        totalQuestions: 0,
+        score: 0,
+        percentage: "0",
+        hasCompletedAllQuestions: false,
+      };
+      setUserProgress(fallbackProgress);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -621,45 +681,55 @@ export default function Progress() {
       let engagementScore = 0;
       
       // Base score for active users
-      if (userActivities.length > 0 || dailyHistory.length > 0) {
+      const userActivitiesFiltered = activities.filter(activity => !activity.test);
+      const userExamsFiltered = dailyHistory.filter(exam => !exam.test);
+      
+      if (userActivitiesFiltered.length > 0 || userExamsFiltered.length > 0) {
         engagementScore = 10; // Base engagement
       } else {
         engagementScore = 5; // Welcome bonus for new users
       }
       
-      // Exam performance (max 40 points)
-      if (dailyHistory.length > 0) {
-        const latestExam = dailyHistory[0];
+      // Exam performance (max 40 points) - ONLY FROM USER'S ACTUAL EXAMS
+      if (userExamsFiltered.length > 0) {
+        const latestExam = userExamsFiltered[0];
         const examPercentage = (latestExam.score / 42) * 100;
         engagementScore += (examPercentage / 100) * 40;
         console.log('📈 Exam contribution:', (examPercentage / 100) * 40, 'points');
       }
 
-      // Live question performance (max 20 points)
-      if (liveExamPerformance && liveExamPerformance.totalQuestions > 0) {
-        const livePerformancePoints = (liveExamPerformance.accuracy / 100) * 20;
+      // Live question performance (max 20 points) - ONLY FROM USER'S ACTUAL QUESTIONS
+      const userQuestionResults = recentQuestionResults.filter(result => !result.test);
+      if (userQuestionResults.length > 0) {
+        const correctCount = userQuestionResults.filter(result => result.isCorrect).length;
+        const accuracy = (correctCount / userQuestionResults.length) * 100;
+        const livePerformancePoints = (accuracy / 100) * 20;
         engagementScore += livePerformancePoints;
         console.log('🎯 Live performance contribution:', livePerformancePoints, 'points');
       }
 
-      // Search activity (max 15 points)
-      const searchPoints = Math.min(searchCount * 1.5, 15);
+      // Search activity (max 15 points) - ONLY FROM USER'S ACTUAL SEARCHES
+      const userSearches = userActivitiesFiltered.filter(activity => activity.activityType === 'search');
+      const searchPoints = Math.min(userSearches.length * 1.5, 15);
       engagementScore += searchPoints;
 
-      // Course creation (max 15 points)
-      const coursePoints = Math.min(courseCreationCount * 7, 15);
+      // Course creation (max 15 points) - ONLY FROM USER'S ACTUAL COURSES
+      const userCourses = userActivitiesFiltered.filter(activity => activity.activityType === 'course_creation');
+      const coursePoints = Math.min(userCourses.length * 7, 15);
       engagementScore += coursePoints;
 
-      // AI sessions (max 15 points)
-      const aiPoints = Math.min(aiSessions * 5, 15);
+      // AI sessions (max 15 points) - ONLY FROM USER'S ACTUAL SESSIONS
+      const userAiSessions = userActivitiesFiltered.filter(activity => activity.activityType === 'ai_session');
+      const aiPoints = Math.min(userAiSessions.length * 5, 15);
       engagementScore += aiPoints;
 
       // Study time (max 10 points) - 1 point per 10 minutes
-      const studyPoints = Math.min(Math.floor(studyTime / 10), 10);
+      const userStudyTime = userActivitiesFiltered.reduce((total, activity) => total + (activity.duration || 0), 0);
+      const studyPoints = Math.min(Math.floor(userStudyTime / 10), 10);
       engagementScore += studyPoints;
 
       // Activity diversity bonus
-      const activityTypes = new Set(userActivities.map(activity => activity.activityType));
+      const activityTypes = new Set(userActivitiesFiltered.map(activity => activity.activityType));
       if (activityTypes.size >= 3) {
         engagementScore += 5; // Bonus for using multiple features
       }
@@ -667,8 +737,8 @@ export default function Progress() {
       const finalScore = Math.min(Math.round(engagementScore), 100);
       console.log('🎯 Final engagement score:', finalScore, {
         searchPoints, coursePoints, aiPoints, studyPoints,
-        exams: dailyHistory.length,
-        activities: userActivities.length
+        exams: userExamsFiltered.length,
+        activities: userActivitiesFiltered.length
       });
       
       setEngagementScore(finalScore);
@@ -677,18 +747,37 @@ export default function Progress() {
       if (userEmail) {
         try {
           const userDocRef = doc(db, 'userProgress', userEmail);
-          await updateDoc(userDocRef, {
-            engagementScore: finalScore,
-            lastUpdated: new Date().toISOString(),
-            totalStudyTime: studyTime,
-            totalSearches: searchCount,
-            totalCoursesCreated: courseCreationCount,
-            totalAiSessions: aiSessions,
-            lastActivity: lastActivity?.timestamp || null,
-            displayName: userName,
-            livePerformance: liveExamPerformance || null,
-            weakAreas: liveExamPerformance?.weakAreas || []
-          }, { merge: true });
+          const userDoc = await getDoc(userDocRef);
+          
+          if (userDoc.exists()) {
+            await updateDoc(userDocRef, {
+              engagementScore: finalScore,
+              lastUpdated: new Date().toISOString(),
+              totalStudyTime: studyTime,
+              totalSearches: searchCount,
+              totalCoursesCreated: courseCreationCount,
+              totalAiSessions: aiSessions,
+              lastActivity: lastActivity?.timestamp || null,
+              displayName: userName,
+              livePerformance: liveExamPerformance || null,
+              weakAreas: liveExamPerformance?.weakAreas || []
+            });
+          } else {
+            // Create the document if it doesn't exist
+            await setDoc(userDocRef, {
+              email: userEmail,
+              displayName: userName,
+              engagementScore: finalScore,
+              totalStudyTime: studyTime,
+              totalSearches: searchCount,
+              totalCoursesCreated: courseCreationCount,
+              totalAiSessions: aiSessions,
+              lastUpdated: new Date().toISOString(),
+              lastActivity: lastActivity?.timestamp || null,
+              livePerformance: liveExamPerformance || null,
+              weakAreas: liveExamPerformance?.weakAreas || []
+            });
+          }
           console.log('✅ Engagement metrics updated in Firebase for:', userEmail);
         } catch (updateError) {
           console.error('❌ Error updating engagement metrics:', updateError);
@@ -715,13 +804,13 @@ export default function Progress() {
         topic: topic,
         questionText: questionText.substring(0, 100),
         timestamp: new Date().toISOString(),
-        sessionId: `session_${Date.now()}`
+        sessionId: `session_${Date.now()}`,
+        isRealData: true
       };
 
       await addDoc(collection(db, 'questionResults'), questionResult);
       console.log('✅ Question result recorded:', { questionId, isCorrect, topic });
       
-      // Also track as activity
       await trackStudyActivity('exam_attempt', 2, { 
         questionId, 
         isCorrect, 
@@ -735,7 +824,9 @@ export default function Progress() {
 
   // Calculate performance metrics
   const calculateMetrics = () => {
-    if (dailyHistory.length === 0) {
+    const realExams = dailyHistory.filter(exam => !exam.test);
+    
+    if (realExams.length === 0) {
       return {
         totalExams: 0,
         averageScore: 0,
@@ -747,8 +838,8 @@ export default function Progress() {
       };
     }
 
-    const scores = dailyHistory.map(exam => exam.score || 0);
-    const totalExams = dailyHistory.length;
+    const scores = realExams.map(exam => exam.score || 0);
+    const totalExams = realExams.length;
     const averageScore = scores.reduce((a, b) => a + b, 0) / totalExams;
     const bestScore = Math.max(...scores);
     const lastScore = scores[0] || 0;
@@ -932,7 +1023,8 @@ export default function Progress() {
           ...(activityType === 'ai_session' && { topic: 'Driving Rules', questionsAsked: 3 })
         },
         timestamp: new Date().toISOString(),
-        engagementPoints: calculateEngagementPoints(activityType, durations[activityType] || 2)
+        engagementPoints: calculateEngagementPoints(activityType, durations[activityType] || 2),
+        test: true
       };
 
       await addDoc(collection(db, 'userActivities'), activityData);
@@ -951,7 +1043,7 @@ export default function Progress() {
     }
 
     try {
-      const score = Math.floor(Math.random() * 42) + 1; // Random score between 1-42
+      const score = Math.floor(Math.random() * 42) + 1;
       const examData = {
         userEmail: currentUser.email,
         score: score,
@@ -1012,7 +1104,7 @@ export default function Progress() {
     }>
       {/* Enhanced Debug Section */}
       <View style={styles.debugContainer}>
-        <Text style={styles.debugTitle}>Debug Tools - Test Data</Text>
+        <Text style={styles.debugTitle}>Debug Tools - Test Data (Marked as Test)</Text>
         <View style={styles.debugSection}>
           <Text style={styles.debugSectionTitle}>Activities</Text>
           <View style={styles.debugButtons}>
@@ -1045,12 +1137,13 @@ export default function Progress() {
 
         {/* Debug Info Display */}
         <View style={styles.debugInfo}>
-          <Text style={styles.debugInfoTitle}>Current Stats:</Text>
-          <Text style={styles.debugInfoText}>Activities: {userActivities.length}</Text>
-          <Text style={styles.debugInfoText}>Exams: {dailyHistory.length}</Text>
-          <Text style={styles.debugInfoText}>Questions: {recentQuestionResults.length}</Text>
+          <Text style={styles.debugInfoTitle}>Current Stats (Real Data Only):</Text>
+          <Text style={styles.debugInfoText}>Real Activities: {userActivities.filter(a => !a.test).length}</Text>
+          <Text style={styles.debugInfoText}>Real Exams: {dailyHistory.filter(e => !e.test).length}</Text>
+          <Text style={styles.debugInfoText}>Real Questions: {recentQuestionResults.filter(q => !q.test).length}</Text>
           <Text style={styles.debugInfoText}>Engagement: {engagementScore}%</Text>
           <Text style={styles.debugInfoText}>Study Time: {studyTime}m</Text>
+          <Text style={styles.debugInfoText}>80% Qualified: {has80Percent ? '✅ YES' : '❌ NO'}</Text>
         </View>
       </View>
 
@@ -1062,23 +1155,36 @@ export default function Progress() {
           <Text style={styles.userEmail}>{currentUser?.email}</Text>
         </View>
         
+        <TouchableOpacity style={styles.exitButton} onPress={handleProgress}>
+          <Text style={styles.exitButtonText}>Exit</Text>
+        </TouchableOpacity>
         
         <View style={styles.marketStatus}>
           <Text style={styles.marketStatusText}>📊 LIVE PERFORMANCE</Text>
           <Text style={styles.lastUpdate}>Last update: {new Date().toLocaleTimeString()}</Text>
         </View>
 
-        {lastActivity && (
+        {lastActivity && !lastActivity.test && (
           <View style={styles.lastActivity}>
             <Text style={styles.lastActivityText}>
               Last Activity: {formatActivityType(lastActivity.activityType, lastActivity.details)} • {formatTradingDate(lastActivity.timestamp)}
             </Text>
           </View>
         )}
+
+        {/* 80% Qualification Status */}
+        {has80Percent && (
+          <View style={styles.qualificationBadge}>
+            <Text style={styles.qualificationText}>🎉 QUALIFIED FOR NTSA EXAMS!</Text>
+            <Text style={styles.qualificationSubtext}>
+              You've achieved 80% or higher in practice exams. You can now book your official NTSA exams.
+            </Text>
+          </View>
+        )}
       </View>
 
-      {/* Live Exam Performance */}
-      {liveExamPerformance && (
+      {/* Live Exam Performance - ONLY SHOWS REAL DATA */}
+      {liveExamPerformance && liveExamPerformance.totalQuestions > 0 && (
         <View style={styles.livePerformanceContainer}>
           <Text style={styles.livePerformanceTitle}>🎯 LIVE EXAM PERFORMANCE</Text>
           <View style={styles.livePerformanceGrid}>
@@ -1201,14 +1307,17 @@ export default function Progress() {
         </View>
       )}
 
-      {/* Recent Question Results */}
-      {recentQuestionResults.length > 0 && (
+      {/* Recent Question Results - ONLY REAL QUESTIONS */}
+      {recentQuestionResults.filter(q => !q.test).length > 0 && (
         <View style={styles.recentQuestionsContainer}>
           <View style={styles.sectionHeader}>
             <Text style={styles.activitiesTitle}>📝 RECENT QUESTION RESULTS</Text>
-            <Text style={styles.historyCount}>{recentQuestionResults.length} questions</Text>
+            <Text style={styles.historyCount}>{recentQuestionResults.filter(q => !q.test).length} questions</Text>
           </View>
-          {recentQuestionResults.slice(0, 5).map((result, index) => (
+          {recentQuestionResults
+            .filter(q => !q.test)
+            .slice(0, 5)
+            .map((result, index) => (
             <View key={result.id} style={[
               styles.questionResultCard,
               result.isCorrect ? styles.correctQuestion : styles.incorrectQuestion
@@ -1224,14 +1333,14 @@ export default function Progress() {
         </View>
       )}
 
-      {/* Trading History Section */}
+      {/* Trading History Section - ONLY REAL EXAMS */}
       <View style={styles.tradingHistory}>
         <View style={styles.sectionHeader}>
           <Text style={styles.historyTitle}>📈 EXAM HISTORY</Text>
-          <Text style={styles.historyCount}>{dailyHistory.length} attempts</Text>
+          <Text style={styles.historyCount}>{dailyHistory.filter(e => !e.test).length} attempts</Text>
         </View>
         
-        {dailyHistory.length === 0 ? (
+        {dailyHistory.filter(e => !e.test).length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyStateText}>No exam history yet</Text>
             <Text style={styles.emptyStateSubtext}>
@@ -1248,10 +1357,13 @@ export default function Progress() {
             </TouchableOpacity>
           </View>
         ) : (
-          dailyHistory.map((exam, index) => {
-            const trend = index > 0 && dailyHistory[index - 1] ? 
-              (exam.score > dailyHistory[index - 1].score ? 'up' : 
-               exam.score < dailyHistory[index - 1].score ? 'down' : 'neutral') : 'neutral';
+          dailyHistory
+            .filter(exam => !exam.test)
+            .map((exam, index) => {
+            const realExams = dailyHistory.filter(e => !e.test);
+            const trend = index > 0 && realExams[index - 1] ? 
+              (exam.score > realExams[index - 1].score ? 'up' : 
+               exam.score < realExams[index - 1].score ? 'down' : 'neutral') : 'neutral';
             
             return (
               <View key={exam.id || index} style={styles.tradeCard}>
@@ -1259,7 +1371,7 @@ export default function Progress() {
                   <Text style={styles.tradeDate}>
                     {formatTradingDate(exam.completedAt || exam.timestamp)}
                   </Text>
-                  <Text style={styles.tradeId}>#{dailyHistory.length - index}</Text>
+                  <Text style={styles.tradeId}>#{realExams.length - index}</Text>
                 </View>
                 
                 {renderTradingProgressBar(exam.score, 42, trend)}
@@ -1294,15 +1406,19 @@ export default function Progress() {
         )}
       </View>
 
-      {/* Recent Activities */}
-      {userActivities.length > 0 && (
+      {/* Recent Activities - ONLY REAL ACTIVITIES */}
+      {userActivities.filter(a => !a.test).length > 0 && (
         <View style={styles.activitiesSection}>
           <View style={styles.sectionHeader}>
             <Text style={styles.activitiesTitle}>📋 RECENT ACTIVITIES</Text>
-            <Text style={styles.historyCount}>{userActivities.length} total</Text>
+            <Text style={styles.historyCount}>{userActivities.filter(a => !a.test).length} total</Text>
           </View>
-          {userActivities.slice(0, 10).map((activity, index) => {
-            const isRepeated = userActivities.slice(0, index).some((prevActivity, prevIndex) => 
+          {userActivities
+            .filter(a => !a.test)
+            .slice(0, 10)
+            .map((activity, index) => {
+            const realActivities = userActivities.filter(a => !a.test);
+            const isRepeated = realActivities.slice(0, index).some((prevActivity, prevIndex) => 
               prevIndex < index && 
               prevActivity.activityType === activity.activityType &&
               new Date(activity.timestamp).getTime() - new Date(prevActivity.timestamp).getTime() < 3600000
@@ -1345,7 +1461,7 @@ export default function Progress() {
       )}
 
       {/* Study Recommendations */}
-      {(metrics.lastScore < 32 && dailyHistory.length > 0) || (liveExamPerformance?.weakAreas && liveExamPerformance.weakAreas.length > 0) && (
+      {(metrics.lastScore < 32 && metrics.totalExams > 0) || (liveExamPerformance?.weakAreas && liveExamPerformance.weakAreas.length > 0) && (
         <View style={styles.signalsContainer}>
           <Text style={styles.signalsTitle}>💡 STUDY RECOMMENDATIONS</Text>
           {liveExamPerformance?.weakAreas && liveExamPerformance.weakAreas.length > 0 && (
@@ -1360,7 +1476,7 @@ export default function Progress() {
         </View>
       )}
 
-      {/* Quick Actions */}
+              {/* Quick Actions */}
       <View style={styles.actionsContainer}>
         <TouchableOpacity 
           style={[
@@ -1375,28 +1491,34 @@ export default function Progress() {
           </Text>
         </TouchableOpacity>
         
+        {/* UPDATED BUTTON - ALWAYS NAVIGATES TO ECITIZEN */}
         <TouchableOpacity 
           style={[
             styles.tradeButton, 
-            styles.secondaryButton,
-            !currentUser && styles.disabledButton
+            styles.secondaryButton
           ]}
-          onPress={handleCreateCourse}
-          disabled={!currentUser}
+          onPress={() => {
+            // Always navigate to Ecitizen screen for NTSA booking
+            console.log('🎯 Navigating to Ecitizen for NTSA booking');
+            router.push('/Ecitizen');
+          }}
         >
           <Text style={styles.tradeButtonText}>
-            {currentUser ? '📚 Create Course' : '📚 Please Login'}
+            📋 Book for Your NTSA Exams Here.
           </Text>
         </TouchableOpacity>
       </View>
-
+      
       {/* System Status */}
       <View style={styles.marketFooter}>
         <Text style={styles.marketFooterText}>
           🔥 Real-time tracking active • Engagement: {engagementScore}%
         </Text>
         <Text style={styles.marketFooterSubtext}>
-          Total Activities: {userActivities.length} • Study Time: {studyTime}m • Questions: {liveExamPerformance?.totalQuestions || 0}
+          Total Activities: {userActivities.filter(a => !a.test).length} • Study Time: {studyTime}m • Questions: {liveExamPerformance?.totalQuestions || 0}
+        </Text>
+        <Text style={styles.marketFooterSubtext}>
+          80% Qualification: {has80Percent ? '✅ QUALIFIED' : '❌ NOT QUALIFIED'}
         </Text>
       </View>
     </ScrollView>
@@ -1505,7 +1627,6 @@ const styles = StyleSheet.create({
     color: '#64748b',
     fontWeight: '500',
   },
-  // Exit Button Styles
   exitButton: {
     position: 'absolute',
     top: 20,
@@ -1547,6 +1668,26 @@ const styles = StyleSheet.create({
   lastActivityText: {
     fontSize: 10,
     color: '#94a3b8',
+    textAlign: 'center',
+  },
+  qualificationBadge: {
+    backgroundColor: '#064e3b',
+    padding: 12,
+    borderRadius: 8,
+    marginTop: 12,
+    borderWidth: 2,
+    borderColor: '#10b981',
+  },
+  qualificationText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#10b981',
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  qualificationSubtext: {
+    fontSize: 12,
+    color: '#34d399',
     textAlign: 'center',
   },
   livePerformanceContainer: {
@@ -2050,6 +2191,10 @@ const styles = StyleSheet.create({
   secondaryButton: {
     backgroundColor: '#10b981',
     borderColor: '#34d399',
+  },
+  qualifiedButton: {
+    backgroundColor: '#f59e0b',
+    borderColor: '#fbbf24',
   },
   disabledButton: {
     backgroundColor: '#64748b',

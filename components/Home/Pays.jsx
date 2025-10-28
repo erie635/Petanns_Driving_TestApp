@@ -1,22 +1,23 @@
-import React, { useState, useEffect } from "react";
+// app/components/Home/Pays.jsx
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
+  Image,
   Alert,
-  ToastAndroid,
-  Vibration,
   StyleSheet,
   ScrollView,
-  BackHandler,
-} from "react-native";
+  Vibration,
+  Platform
+} from 'react-native';
 import { initializeApp } from 'firebase/app';
-import { getAuth, onAuthStateChanged } from 'firebase/auth';
-import { getFirestore, collection, addDoc, query, where, getDocs, onSnapshot } from 'firebase/firestore';
-import { useRouter } from "expo-router";
+import { getAuth } from 'firebase/auth';
+import { useRouter } from 'expo-router';
+import { getFirestore, collection, query, where, getDocs, addDoc } from 'firebase/firestore';
 
-// Firebase Configuration
+// FIREBASE CONFIG
 const firebaseConfig = {
   apiKey: "AIzaSyBM2yGqWQ3nzs2nWLzMT2Jor3zvfN95ScA",
   authDomain: "harmflow-driving-school-test.firebaseapp.com",
@@ -32,328 +33,318 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+const PAYMENT_URL = "https://daraja.cogsandcores.com/initiate";
+
+// PAYMENT COMPONENT - Fixed version
 const Pays = () => {
-  const [email, setEmail] = useState("");
-  const [phoneNumber, setPhoneNumber] = useState("");
-  const [amount, setAmount] = useState("");
-  const [account, setAccount] = useState("");
-  const [user, setUser] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [paymentVerified, setPaymentVerified] = useState(false);
-  const [isRedirecting, setIsRedirecting] = useState(false);
-  const [error, setError] = useState("");
   const router = useRouter();
 
-  const PAYMENT_URL = "https://daraja.cogsandcores.com/initiate";
+  const [email, setEmail] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [amount, setAmount] = useState('');
+  const [account, setAccount] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [showPayExam, setShowPayExam] = useState(false);
 
-  // Handle hardware back button
+  // Initialize with current user email and check payment status
   useEffect(() => {
-    const backHandler = BackHandler.addEventListener(
-      'hardwareBackPress',
-      () => {
-        router.back();
-        return true;
+    const initializeUser = () => {
+      const user = auth.currentUser;
+      if (user && user.email) {
+        setEmail(user.email);
+        console.log('👤 Current user email:', user.email);
       }
-    );
+    };
 
-    return () => backHandler.remove();
-  }, [router]);
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      if (currentUser) {
-        setUser(currentUser);
-        setEmail(currentUser.email || "");
-        checkUserPaymentStatus(currentUser.email);
-      } else {
-        setUser(null);
-        setEmail("");
-      }
-    });
-
-    return unsubscribe;
+    initializeUser();
+    checkUserPaymentStatus();
   }, []);
 
-  const checkUserPaymentStatus = async (userEmail) => {
+  // Check if user has already paid
+  const checkUserPaymentStatus = async () => {
     try {
-      const paymentsRef = collection(db, "payments");
-      const q = query(paymentsRef, where("email", "==", userEmail));
-      const querySnapshot = await getDocs(q);
-      
-      if (!querySnapshot.empty) {
-        redirectToQuestions();
+      const user = auth.currentUser;
+      if (user && user.email) {
+        console.log('🔍 Checking payment status for:', user.email);
+        
+        const paymentsRef = collection(db, 'payments');
+        const q = query(paymentsRef, where('email', '==', user.email));
+        
+        const querySnapshot = await getDocs(q);
+        
+        if (!querySnapshot.empty) {
+          console.log('✅ Payment verified for user:', user.email);
+          // User has paid - navigate to questions immediately
+          setShowPayExam(true);
+          setTimeout(() => {
+            router.push('/Question');
+          }, 2000);
+        }
       }
     } catch (error) {
-      console.error("Error checking payment status:", error);
-      setError("Payment check error: " + error.message);
+      console.error('Error checking payment status:', error);
     }
   };
 
-  useEffect(() => {
-    if (!user || !user.email) return;
-
-    const paymentsRef = collection(db, "payments");
-    const q = query(paymentsRef, where("email", "==", user.email));
-
-    const unsubscribe = onSnapshot(q, 
-      (snapshot) => {
-        if (!snapshot.empty && !paymentVerified && !isRedirecting) {
-          setPaymentVerified(true);
-          redirectToQuestions();
-        }
-      },
-      (error) => {
-        console.error("Payment listener error:", error);
-        setError("Payment listener error: " + error.message);
-      }
-    );
-
-    return () => unsubscribe();
-  }, [user, paymentVerified, isRedirecting]);
-
-  const redirectToQuestions = () => {
-    if (isRedirecting) return;
-    
-    setIsRedirecting(true);
-    showToast("Payment verified! Redirecting to questions...");
-    
-    setTimeout(() => {
-      router.replace('/(tab)/home?showQuestions=true');
-    }, 1500);
-  };
-
-  const showToast = (message) => {
-    if (ToastAndroid) {
-      ToastAndroid.show(message, ToastAndroid.SHORT);
-    } else {
-      Alert.alert("Info", message);
-    }
-  };
-
-  const vibrate = () => {
-    Vibration.vibrate(50);
-  };
-
+  // Handle payment - FIXED VERSION
   const handlePayment = () => {
     if (!email || !phoneNumber || !amount || !account) {
-      showToast("Please fill all fields");
+      Alert.alert('Error', 'Please fill all fields');
       return;
     }
 
-    if (amount !== "2") {
-      showToast("Please enter exactly 2 Ksh");
+    if (amount !== '2') {
+      Alert.alert('Error', 'Please enter exactly 2 Ksh');
       return;
     }
 
-    if (!user || email !== user.email) {
-      showToast("Email mismatch or user not logged in");
+    const user = auth.currentUser;
+    if (!user || user.email !== email) {
+      Alert.alert('Error', 'Email mismatch or user not logged in');
       return;
     }
 
     checkIfAccountOrEmailUsed(email, account, phoneNumber, amount);
   };
 
-  const handleMockPayment = () => {
-    if (!email || !phoneNumber || !amount || !account) {
-      showToast("Please fill all fields");
-      return;
-    }
-
-    if (amount !== "2") {
-      showToast("Please enter exactly 2 Ksh");
-      return;
-    }
-
-    if (!user || email !== user.email) {
-      showToast("Email mismatch or user not logged in");
-      return;
-    }
-
-    setIsLoading(true);
-    
-    setTimeout(async () => {
-      try {
-        const mockPaymentData = {
-          email: user.email,
-          account: account,
-          amount: amount,
-          transactionId: "MOCK_" + Date.now(),
-          transactionAmount: amount,
-          timestamp: new Date(),
-          status: "completed",
-        };
-
-        await addDoc(collection(db, "payments"), mockPaymentData);
-        showToast("Mock payment completed! Redirecting...");
-        redirectToQuestions();
-      } catch (error) {
-        console.error("Error saving mock payment:", error);
-        showToast("Mock payment failed");
-        setError("Mock payment error: " + error.message);
-      } finally {
-        setIsLoading(false);
-      }
-    }, 2000);
-  };
-
+  // Check if account or email used - FIXED VERSION
   const checkIfAccountOrEmailUsed = async (email, account, phoneNumber, amount) => {
     try {
-      const paymentsRef = collection(db, "payments");
-      const q = query(
-        paymentsRef,
-        where("email", "==", email),
-        where("account", "==", account)
-      );
-      const querySnapshot = await getDocs(q);
-
-      if (!querySnapshot.empty) {
-        showToast("This email or account number has already been used. Please use a different one.");
-      } else {
-        initiatePayment(email, phoneNumber, amount, account);
+      setLoading(true);
+      
+      // Check both email and account separately for better validation
+      const paymentsRef = collection(db, 'payments');
+      const emailQuery = query(paymentsRef, where('email', '==', email));
+      const accountQuery = query(paymentsRef, where('account', '==', account));
+      
+      const [emailSnapshot, accountSnapshot] = await Promise.all([
+        getDocs(emailQuery),
+        getDocs(accountQuery)
+      ]);
+      
+      if (!emailSnapshot.empty) {
+        Alert.alert(
+          'Already Used', 
+          'This Account has already has paid. Please use a different Account.'
+        );
+        setLoading(false);
+        return;
       }
+      
+      if (!accountSnapshot.empty) {
+        Alert.alert(
+          'Already Used', 
+          'This account number has already been used. Please use a different account.'
+        );
+        setLoading(false);
+        return;
+      }
+
+      await initiatePayment(email, phoneNumber, amount, account);
     } catch (error) {
-      console.error("Error checking email or account:", error);
-      showToast("Error checking email or account");
-      setError("Database error: " + error.message);
+      console.error('Error checking email or account:', error);
+      Alert.alert('Error', 'Error checking email or account');
+      setLoading(false);
     }
   };
 
+  // Initiate payment - FIXED VERSION with better timeout handling
   const initiatePayment = async (email, phoneNumber, amount, account) => {
-    setIsLoading(true);
-    setError("");
-    
+    setLoading(true);
     try {
       const paymentRequest = {
         serviceId: "1000",
         account: account,
         amount: amount,
         phoneNumber: phoneNumber,
-        email: email,
+        email: email
       };
 
+      console.log('🚀 Initiating payment:', paymentRequest);
+
+      // Shorter timeout to avoid long processing
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 seconds timeout
+
       const response = await fetch(PAYMENT_URL, {
-        method: "POST",
+        method: 'POST',
         headers: {
-          "Content-Type": "application/json",
+          'Content-Type': 'application/json',
         },
         body: JSON.stringify(paymentRequest),
+        signal: controller.signal
       });
+
+      clearTimeout(timeoutId);
 
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
 
-      const responseData = await response.json();
+      const responseBody = await response.text();
+      console.log('📦 Raw payment response:', responseBody);
       
-      if (responseData.status === 0) {
-        showToast("Payment initiated successfully! Waiting for confirmation...");
-        savePaymentToFirestore(responseData);
-      } else {
-        showToast(`Payment failed: ${responseData.message}`);
-        setError(`Payment failed: ${responseData.message}`);
-      }
+      await handleResponse(responseBody, email, account, amount);
+      
     } catch (error) {
-      console.error("Payment error:", error);
+      console.error('❌ Payment request failed:', error);
       
-      if (error.message.includes('NetworkError') || 
-          error.message.includes('Failed to fetch') ||
-          error.message.includes('Network request failed') ||
-          error.message.includes('fetch') ||
-          error.name === 'TypeError' ||
-          error.message.includes('ECONNREFUSED') ||
-          error.message.includes('ENOTFOUND') ||
-          error.message.includes('NETWORK')) {
-        showToast("Payment service unavailable. Please try again later.");
-        setError("Payment service is currently unavailable. This could be due to server maintenance or network issues. Please try again in a few minutes.");
-      } else if (error.message.includes('timeout') || error.message.includes('TIMEOUT')) {
-        showToast("Request timeout: Server is taking too long to respond");
-        setError("Request timeout: Server is taking too long to respond. Please try again.");
+      if (error.name === 'AbortError') {
+        // Timeout occurred - check if payment might have gone through
+        await handlePaymentTimeout(email, account, amount);
+      } else if (error.message.includes('Network request failed')) {
+        Alert.alert('Network Error', 'Payment request failed - check your connection');
       } else {
-        showToast("Payment request failed");
-        setError("Payment error: " + error.message);
+        Alert.alert('Error', 'Payment request failed');
       }
-    } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   };
 
-  const savePaymentToFirestore = async (paymentResponse) => {
+  // Handle timeout - Check if payment was actually processed
+  const handlePaymentTimeout = async (email, account, amount) => {
     try {
+      console.log('⏰ Payment timeout - checking if payment was processed...');
+      
+      // Wait a moment then check if payment was recorded
+      setTimeout(async () => {
+        const paymentsRef = collection(db, 'payments');
+        const q = query(
+          paymentsRef, 
+          where('email', '==', email),
+          where('account', '==', account)
+        );
+        
+        const querySnapshot = await getDocs(q);
+        
+        if (!querySnapshot.empty) {
+          // Payment was actually successful despite timeout
+          console.log('✅ Payment verified after timeout');
+          Alert.alert(
+            'Payment Processing', 
+            'Your payment is being processed. You can proceed to exams.'
+          );
+          await handleSuccessfulPayment(email, account, amount);
+        } else {
+          // Genuine timeout - ask user to check and retry if needed
+          Alert.alert(
+            'Payment Timeout', 
+            'The payment request timed out. Please check your MPESA messages to confirm if payment was deducted. If payment was made, you will be able to proceed to exams shortly.'
+          );
+        }
+      }, 5000); // Wait 5 seconds before checking
+      
+    } catch (error) {
+      console.error('Error handling timeout:', error);
+      Alert.alert(
+        'Payment Timeout', 
+        'The payment request timed out. Please check your MPESA messages.'
+      );
+    }
+  };
+
+  // Handle response - FIXED VERSION
+  const handleResponse = async (responseBody, email, account, amount) => {
+    let paymentResponse;
+    try {
+      paymentResponse = JSON.parse(responseBody);
+    } catch (parseError) {
+      console.error('JSON parsing failed:', parseError);
+      Alert.alert('Error', 'Error parsing payment response');
+      setLoading(false);
+      return;
+    }
+
+    console.log('🔄 Handling payment response:', paymentResponse);
+
+    if (paymentResponse.status === 0) {
+      // ✅ SUCCESS
+      Alert.alert('Success', paymentResponse.message || 'Payment initiated successfully');
+      await savePaymentToFirestore(paymentResponse, email, account, amount);
+      await handleSuccessfulPayment(email, account, amount);
+
+    } else if (paymentResponse.status === 408) {
+      // ⚠️ TIMEOUT - but payment might have gone through
+      await handlePaymentTimeout(email, account, amount);
+    } else {
+      // ❌ FAILURE
+      Alert.alert(
+        'Payment Failed', 
+        `Payment failed: ${paymentResponse.message || 'Unknown error'}`
+      );
+      setLoading(false);
+    }
+  };
+
+  // Handle successful payment
+  const handleSuccessfulPayment = async (email, account, amount) => {
+    try {
+      // Save payment to Firestore
+      await savePaymentToFirestore({
+        status: 0,
+        message: 'Payment successful',
+        transactionId: `payment_${Date.now()}`,
+        transactionAmount: amount
+      }, email, account, amount);
+
+      // Show success message and navigate
+      setShowPayExam(true);
+      setLoading(false);
+      
+      // Navigate to questions after 2 seconds delay
+      setTimeout(() => {
+        router.push('/Question');
+      }, 2000);
+
+    } catch (error) {
+      console.error('Error handling successful payment:', error);
+      setLoading(false);
+    }
+  };
+
+  // Save payment to Firestore - FIXED VERSION
+  const savePaymentToFirestore = async (paymentResponse, email, account, amount) => {
+    try {
+      const user = auth.currentUser;
       const paymentData = {
-        email: user.email,
+        email: email || user.email,
         account: account,
         amount: amount,
-        transactionId: paymentResponse.transactionId,
-        transactionAmount: paymentResponse.transactionAmount,
-        timestamp: new Date(),
-        status: "pending",
+        transactionId: paymentResponse.transactionId || `payment_${Date.now()}`,
+        transactionAmount: paymentResponse.transactionAmount || amount,
+        status: paymentResponse.status || 0,
+        message: paymentResponse.message || 'Payment processed',
+        timestamp: new Date().toISOString(),
+        userId: user.uid
       };
 
-      await addDoc(collection(db, "payments"), paymentData);
-      showToast("Waiting for payment confirmation...");
+      await addDoc(collection(db, 'payments'), paymentData);
+      console.log('💾 Payment saved successfully:', paymentData);
+      
     } catch (error) {
-      console.error("Error saving payment:", error);
-      setError("Save payment error: " + error.message);
+      console.error('Error saving payment:', error);
+      throw error;
     }
   };
 
-  const handleBackNavigation = () => {
-    router.back();
+  // Handle image press with vibration
+  const handleImagePress = () => {
+    // Vibrate when clicked - works on both iOS and Android
+    if (Platform.OS !== 'web') {
+      Vibration.vibrate(50);
+    }
+    handlePayment();
   };
 
-  if (paymentVerified || isRedirecting) {
-    return (
-      <View style={styles.loadingContainer}>
-        <Text style={styles.loadingText}>
-          Payment verified! Redirecting to questions...
-        </Text>
-      </View>
-    );
-  } else if (error) {
-    return (
-      <View style={styles.errorContainer}>
-        <Text style={styles.errorText}>Error: {error}</Text>
-        <Text style={styles.suggestionText}>
-          💡 Server is currently down. For testing, use the mock payment option below.
-        </Text>
-        
-        <TouchableOpacity 
-          style={styles.mockButton}
-          onPress={handleMockPayment}
-          disabled={isLoading}
-        >
-          <Text style={styles.mockButtonText}>
-            {isLoading ? "Processing Mock Payment..." : "Use Mock Payment (Testing Only)"}
-          </Text>
-        </TouchableOpacity>
+  // Handle pay exam press
+  const handlePayExamPress = () => {
+    router.push('/Question');
+  };
 
-        <TouchableOpacity 
-          style={styles.retryButton}
-          onPress={() => setError("")}
-        >
-          <Text style={styles.retryButtonText}>Try Real Payment Again</Text>
-        </TouchableOpacity>
-        <TouchableOpacity 
-          style={styles.backButton}
-          onPress={handleBackNavigation}
-        >
-          <Text style={styles.backButtonText}>Go Back</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  } else {
-    return (
-      <ScrollView contentContainerStyle={styles.container}>
-        <TouchableOpacity 
-          style={styles.backButton}
-          onPress={handleBackNavigation}
-        >
-          <Text style={styles.backButtonText}>← Back</Text>
-        </TouchableOpacity>
-
-        <Text style={styles.header}>Payment Required</Text>
-        <Text style={styles.subHeader}>Pay 2 Ksh to access exam questions</Text>
-
+  return (
+    <ScrollView style={styles.container}>
+      <View style={styles.content}>
+        {/* Input Fields */}
         <TextInput
           style={styles.input}
           placeholder="Email address"
@@ -362,221 +353,226 @@ const Pays = () => {
           onChangeText={setEmail}
           keyboardType="email-address"
           autoCapitalize="none"
-          editable={!user}
+          editable={!loading}
         />
-
+        
         <TextInput
           style={styles.input}
-          placeholder="Phone Number (254...)"
+          placeholder="Phone Number (2547...)"
           placeholderTextColor="#2c3e50"
           value={phoneNumber}
           onChangeText={setPhoneNumber}
           keyboardType="phone-pad"
+          editable={!loading}
         />
-
+        
         <TextInput
           style={styles.input}
           placeholder="Amount (2 Ksh)"
           placeholderTextColor="#2c3e50"
           value={amount}
           onChangeText={setAmount}
-          keyboardType="decimal-pad"
+          keyboardType="numeric"
+          editable={!loading}
         />
-
+        
         <TextInput
           style={styles.input}
           placeholder="Account Number"
           placeholderTextColor="#2c3e50"
           value={account}
           onChangeText={setAccount}
+          editable={!loading}
         />
 
-        <TouchableOpacity
-          onPress={() => {
-            vibrate();
-            handlePayment();
-          }}
-          disabled={isLoading}
-          style={[
-            styles.paymentButton,
-            isLoading && styles.paymentButtonDisabled
-          ]}
+        {/* Payment Methods */}
+        <View style={styles.paymentMethods}>
+          <Image
+            style={styles.paymentImage}
+            source={require('../../assets/images/mastercard.png')}
+          />
+          
+          <TouchableOpacity onPress={handleImagePress} disabled={loading}>
+            <Image
+              style={[styles.paymentImage, loading && styles.disabledImage]}
+              source={require('../../assets/images/mpesa001.png')}
+            />
+          </TouchableOpacity>
+          
+          <Image
+            style={styles.paymentImage}
+            source={require('../../assets/images/paypal2.png')}
+          />
+        </View>
+
+        {/* Pay Button */}
+        <TouchableOpacity 
+          style={[styles.payButton, loading && styles.disabledButton]}
+          onPress={handlePayment}
+          disabled={loading}
         >
-          <View style={styles.paymentContent}>
-            <Text style={styles.paymentIcon}>💰</Text>
-            <Text style={styles.paymentButtonText}>
-              {isLoading ? "Processing..." : "Pay with M-Pesa"}
+          <Text style={styles.payButtonText}>
+            {loading ? 'Processing...' : 'Pay 2 Ksh'}
+          </Text>
+        </TouchableOpacity>
+
+        {/* Pay Exam Button */}
+        {showPayExam && (
+          <TouchableOpacity 
+            style={styles.payExamButton}
+            onPress={handlePayExamPress}
+          >
+            <Text style={styles.payExamButtonText}>
+              Payment successful! Click to proceed to exams.
             </Text>
-          </View>
-        </TouchableOpacity>
+          </TouchableOpacity>
+        )}
 
-        <TouchableOpacity
-          onPress={() => {
-            vibrate();
-            handleMockPayment();
-          }}
-          disabled={isLoading}
-          style={[
-            styles.mockButton,
-            isLoading && styles.paymentButtonDisabled
-          ]}
-        >
-          <Text style={styles.mockButtonText}>
-            {isLoading ? "Processing..." : "Mock Payment (Testing)"}
+        {/* Instruction Text */}
+        <View style={styles.instructionContainer}>
+          <Text style={styles.instructionText}>
+            Please pay 2 Ksh to access exams. If paid, wait for 2 seconds.
           </Text>
-        </TouchableOpacity>
-
-        <View style={styles.infoContainer}>
-          <Text style={styles.infoText}>
-            After payment, you will be automatically redirected to the questions page.
-          </Text>
-          <Text style={styles.mockWarning}>
-            ⚠️ Mock payment is for testing only - remove in production
+          <Text style={styles.noteText}>
+            Note: If payment times out, check your MPESA messages. The system will automatically detect successful payments.
           </Text>
         </View>
-      </ScrollView>
-    );
-  }
+      </View>
+    </ScrollView>
+  );
 };
 
+// Styles
 const styles = StyleSheet.create({
   container: {
-    flexGrow: 1,
-    backgroundColor: "#f0f8ff",
+    flex: 1,
+    backgroundColor: '#f8f9fa',
+  },
+  content: {
     padding: 16,
-    alignItems: "center",
-  },
-  backButton: {
-    alignSelf: 'flex-start',
-    marginBottom: 20,
-    padding: 8,
-  },
-  backButtonText: {
-    fontSize: 16,
-    color: '#0075ff',
-    fontWeight: 'bold',
-  },
-  header: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: "#002D04",
-    marginBottom: 8,
-    textAlign: "center",
-  },
-  subHeader: {
-    fontSize: 16,
-    color: "#666",
-    marginBottom: 24,
-    textAlign: "center",
+    paddingTop: 40,
   },
   input: {
-    width: "100%",
     height: 50,
     borderWidth: 1,
-    borderColor: "#3498db",
+    borderColor: '#C6C6C8',
     borderRadius: 8,
     paddingHorizontal: 16,
     marginBottom: 16,
     fontSize: 16,
-    color: "#2c3e50",
-    backgroundColor: "white",
+    color: '#1e3a8a',
+    backgroundColor: 'white',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.1,
+        shadowRadius: 2,
+      },
+      android: {
+        elevation: 2,
+      },
+    }),
   },
-  paymentButton: {
-    alignItems: "center",
-    padding: 20,
-    backgroundColor: "#0075ff",
-    borderRadius: 10,
-    minWidth: 200,
-    marginVertical: 16,
+  paymentMethods: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginVertical: 32,
+    marginHorizontal: 16,
   },
-  mockButton: {
-    alignItems: "center",
-    padding: 15,
-    backgroundColor: "#ff9800",
-    borderRadius: 10,
-    minWidth: 200,
-    marginVertical: 8,
+  paymentImage: {
+    width: 100,
+    height: 112,
+    resizeMode: 'contain',
   },
-  paymentButtonDisabled: {
+  disabledImage: {
     opacity: 0.5,
   },
-  paymentContent: {
-    alignItems: 'center',
-  },
-  paymentIcon: {
-    fontSize: 40,
-    marginBottom: 10,
-  },
-  paymentButtonText: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: "white",
-  },
-  mockButtonText: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: "white",
-  },
-  infoContainer: {
-    alignItems: "center",
-    marginTop: 20,
-    paddingHorizontal: 20,
-  },
-  infoText: {
-    fontSize: 14,
-    textAlign: "center",
-    color: "#666",
-    lineHeight: 20,
-    marginBottom: 10,
-  },
-  mockWarning: {
-    fontSize: 12,
-    textAlign: "center",
-    color: "#ff9800",
-    fontStyle: "italic",
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#f0f8ff",
-  },
-  loadingText: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: "#002D04",
-    textAlign: "center",
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#f0f8ff",
-    padding: 20,
-  },
-  errorText: {
-    fontSize: 16,
-    color: "red",
-    textAlign: "center",
-    marginBottom: 20,
-  },
-  suggestionText: {
-    fontSize: 14,
-    color: "#666",
-    textAlign: "center",
-    marginBottom: 20,
-    lineHeight: 20,
-  },
-  retryButton: {
-    backgroundColor: "#0075ff",
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+  payButton: {
+    width: 300,
+    height: 50,
+    backgroundColor: '#22c55e',
     borderRadius: 8,
-    marginBottom: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    alignSelf: 'center',
+    marginTop: 32,
+    marginBottom: 16,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.2,
+        shadowRadius: 4,
+      },
+      android: {
+        elevation: 4,
+      },
+    }),
   },
-  retryButtonText: {
-    color: "white",
-    fontWeight: "bold",
+  disabledButton: {
+    backgroundColor: '#9ca3af',
+  },
+  payButtonText: {
+    color: 'white',
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  payExamButton: {
+    width: 300,
+    height: 50,
+    backgroundColor: '#22c55e',
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    alignSelf: 'center',
+    marginTop: 16,
+    marginBottom: 80,
+    paddingHorizontal: 16,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.2,
+        shadowRadius: 4,
+      },
+      android: {
+        elevation: 4,
+      },
+    }),
+  },
+  payExamButtonText: {
+    color: 'white',
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  instructionContainer: {
+    alignItems: 'center',
+    marginTop: 16,
+    marginBottom: 40,
+  },
+  instructionText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    color: 'white',
+    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    padding: 16,
+    borderRadius: 8,
+    width: 300,
+    marginBottom: 8,
+  },
+  noteText: {
+    fontSize: 12,
+    textAlign: 'center',
+    color: 'white',
+    backgroundColor: 'rgba(255, 0, 0, 0.3)',
+    padding: 8,
+    borderRadius: 8,
+    width: 300,
   },
 });
 

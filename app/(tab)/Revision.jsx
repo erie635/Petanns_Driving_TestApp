@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,14 +8,41 @@ import {
   TouchableOpacity,
   Modal,
   TextInput,
+  BackHandler,
+  Alert
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 
 const RevisionScreen = () => {
+  const router = useRouter();
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedQuestion, setSelectedQuestion] = useState(null);
+
+  // ✅ SIMPLIFIED NAVIGATION FUNCTION - WORKS THE SAME ON ALL DEVICES
+  const handleNavigateToFlashCard = () => {
+    console.log('🔄 Navigating to Explore/FlashCard...');
+    // Use router.replace for consistent navigation behavior
+    router.push({pathname:"/home", params:{showQuestions: "false"}});
+  };
+
+  // ✅ SIMPLIFIED BACK HANDLER - CONSISTENT BEHAVIOR
+  const handleBackPress = () => {
+    handleNavigateToFlashCard();
+    return true; // Prevent default back behavior
+  };
+
+  // ✅ FIXED BACK BUTTON HANDLER - SIMPLIFIED AND CONSISTENT
+  useEffect(() => {
+    const backHandler = BackHandler.addEventListener(
+      'hardwareBackPress',
+      handleBackPress
+    );
+
+    return () => backHandler.remove();
+  }, []);
 
   // Complete list of 42 driving test questions and answers
   const allQuestions = [
@@ -571,7 +598,16 @@ const RevisionScreen = () => {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.title}>📚 Driving Test Revision</Text>
+        {/* SIMPLIFIED BACK BUTTON - CONSISTENT BEHAVIOR */}
+        <TouchableOpacity 
+          style={styles.backButton}
+          onPress={handleBackPress}
+        >
+          <Ionicons name="arrow-back" size={24} color="#333" />
+          <Text style={styles.backButtonText}></Text>
+        </TouchableOpacity>
+        
+        <Text style={styles.title}>📚 General Question and Answers</Text>
         <Text style={styles.subtitle}>42 Questions & Answers</Text>
       </View>
 
@@ -718,6 +754,21 @@ const styles = StyleSheet.create({
     padding: 20,
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
+  },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+    padding: 8,
+    alignSelf: 'flex-start',
+    backgroundColor: '#f5f5f5',
+    borderRadius: 8,
+  },
+  backButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#333',
+    marginLeft: 6,
   },
   title: {
     fontSize: 28,

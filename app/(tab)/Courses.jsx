@@ -1,5 +1,4 @@
-// app/(tab)/Courses.js
-import { View, Text, FlatList, TouchableOpacity, Image, StyleSheet, Dimensions, Animated, Linking, Platform, ScrollView } from "react-native";
+import { View, Text, FlatList, TouchableOpacity, Image, StyleSheet, Dimensions, Animated, Linking, Platform, ScrollView, BackHandler, Alert } from "react-native";
 import React, { useState, useEffect, useRef } from "react";
 import { auth, db } from "../config/firebaseConfig";
 import { doc, getDoc } from "firebase/firestore";
@@ -91,6 +90,38 @@ export default function Courses() {
 
   const imageDimensions = getImageDimensions();
 
+  // ✅ SIMPLIFIED NAVIGATION FUNCTION - WORKS THE SAME ON ALL DEVICES
+  const handleNavigateToFlashCard = () => {
+    console.log('🔄 Navigating to Explore/FlashCard...');
+    // Use router.replace for consistent navigation behavior
+    router.push({pathname:"/home", params:{showQuestions: "false"}});
+  };
+
+  // ✅ SIMPLIFIED BACK HANDLER - CONSISTENT BEHAVIOR
+  const handleBackPress = () => {
+    if (selectedCourse) {
+      // If we're viewing course details, go back to course list
+      setSelectedCourse(null);
+    } else if (showCourseList) {
+      // If we're viewing course list, go back to main screen
+      setShowCourseList(false);
+    } else {
+      // If we're on main screen, navigate directly to FlashCard
+      handleNavigateToFlashCard();
+    }
+    return true; // Prevent default back behavior
+  };
+
+  // ✅ FIXED BACK BUTTON HANDLER - SIMPLIFIED AND CONSISTENT
+  useEffect(() => {
+    const backHandler = BackHandler.addEventListener(
+      'hardwareBackPress',
+      handleBackPress
+    );
+
+    return () => backHandler.remove();
+  }, [selectedCourse, showCourseList]); // Add dependencies to ensure latest state
+
   const handleBrowseCourses = () => {
     setShowBalloons(true);
     setTimeout(() => {
@@ -103,17 +134,6 @@ export default function Courses() {
     setIsVideoVisible(true);
   };
 
-  // Smart back button handler
-  const handleSmartBack = () => {
-    if (selectedCourse) {
-      setSelectedCourse(null);
-    } else if (showCourseList) {
-      setShowCourseList(false);
-    } else {
-      router.back();
-    }
-  };
-
   // Get dynamic button text based on current state
   const getBackButtonText = () => {
     if (selectedCourse) {
@@ -121,7 +141,7 @@ export default function Courses() {
     } else if (showCourseList) {
       return "Back to Explore";
     } else {
-      return "Back to Previous Screen";
+      return "Back to FlashCard";
     }
   };
 
@@ -317,8 +337,9 @@ export default function Courses() {
           )}
         />
         
+        {/* SIMPLIFIED BACK BUTTON - CONSISTENT BEHAVIOR */}
         <TouchableOpacity 
-          onPress={handleSmartBack}
+          onPress={handleBackPress}
           style={[styles.backButton, {backgroundColor: getBackButtonColor()}]}
         >
           <Text style={styles.buttonText}>{getBackButtonText()}</Text>
@@ -376,8 +397,9 @@ export default function Courses() {
           )}
         />
         
+        {/* SIMPLIFIED BACK BUTTON - CONSISTENT BEHAVIOR */}
         <TouchableOpacity 
-          onPress={handleSmartBack}
+          onPress={handleBackPress}
           style={[styles.backButton, {backgroundColor: getBackButtonColor()}]}
         >
           <Text style={styles.buttonText}>{getBackButtonText()}</Text>
@@ -445,8 +467,9 @@ export default function Courses() {
           <Text style={styles.browseButtonText}>Browse Courses</Text>
         </TouchableOpacity>
 
+        {/* SIMPLIFIED BACK BUTTON - CONSISTENT BEHAVIOR */}
         <TouchableOpacity 
-          onPress={handleSmartBack}
+          onPress={handleBackPress}
           style={[styles.backButton, {backgroundColor: getBackButtonColor(), marginTop: 20, marginBottom: 40}]}
         >
           <Text style={styles.buttonText}>{getBackButtonText()}</Text>
