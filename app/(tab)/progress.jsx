@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react"
 import { useRouter, useFocusEffect } from 'expo-router';
 import { doc, getDoc, collection, query, where, getDocs, orderBy, onSnapshot, updateDoc, addDoc, setDoc } from 'firebase/firestore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { db, auth } from '../config/firebaseConfig';
+import { db, auth, trackExamActivity, trackCourseActivity, trackStudyActivity, recordActivity } from '../config/firebaseConfig';
 
 // Enhanced Activity Tracking Hook
 export const useActivityTracking = () => {
@@ -47,16 +47,8 @@ export const useActivityTracking = () => {
     }
 
     try {
-      const activityData = {
-        userEmail: currentUser.email,
-        activityType: activityType,
-        duration: duration,
-        details: details,
-        timestamp: new Date().toISOString(),
-        engagementPoints: calculateEngagementPoints(activityType, duration)
-      };
-
-      await addDoc(collection(db, 'userActivities'), activityData);
+      // Use centralized recordActivity function
+      await recordActivity(activityType, duration, details);
       console.log('✅ Activity tracked:', activityType);
       return true;
     } catch (error) {
@@ -107,8 +99,8 @@ export default function Progress() {
   const handleTakeExam = async () => {
     console.log('🎯 Navigating to pay page for exam access');
     try {
-      // Track navigation activity
-      await trackNavigationActivity('exam_navigation');
+      // Track navigation activity using centralized function
+      await trackStudyActivity.navigation('exam_navigation');
       router.push('/(tabs)/pay');
     } catch (error) {
       console.error('❌ Navigation error in handleTakeExam:', error);
@@ -119,8 +111,8 @@ export default function Progress() {
   const handleCreateCourse = async () => {
     console.log('📚 Navigating to add course page');
     try {
-      // Track navigation activity
-      await trackNavigationActivity('course_creation_navigation');
+      // Track navigation activity using centralized function
+      await trackStudyActivity.navigation('course_creation_navigation');
       router.push('/(tabs)/addcourse');
     } catch (error) {
       console.error('❌ Navigation error in handleCreateCourse:', error);
@@ -135,41 +127,13 @@ export default function Progress() {
     }
   };
 
-  // Enhanced activity tracking functions
+  // Enhanced activity tracking functions - USING CENTRALIZED FUNCTIONS
   const trackNavigationActivity = async (destination) => {
-    if (!currentUser?.email) return;
-    
-    try {
-      await addDoc(collection(db, 'userActivities'), {
-        userEmail: currentUser.email,
-        activityType: 'navigation',
-        duration: 0,
-        details: { destination },
-        timestamp: new Date().toISOString(),
-        engagementPoints: 1
-      });
-      console.log('✅ Navigation activity tracked:', destination);
-    } catch (error) {
-      console.error('❌ Error tracking navigation:', error);
-    }
+    await trackStudyActivity.navigation(destination);
   };
 
-  const trackStudyActivity = async (activityType, duration, details = {}) => {
-    if (!currentUser?.email) return;
-    
-    try {
-      await addDoc(collection(db, 'userActivities'), {
-        userEmail: currentUser.email,
-        activityType,
-        duration,
-        details,
-        timestamp: new Date().toISOString(),
-        engagementPoints: calculateEngagementPoints(activityType, duration)
-      });
-      console.log('✅ Study activity tracked:', activityType);
-    } catch (error) {
-      console.error('❌ Error tracking study activity:', error);
-    }
+  const trackStudyActivityLocal = async (activityType, duration, details = {}) => {
+    await recordActivity(activityType, duration, details);
   };
 
   // Real-time 80% exam performance check
@@ -811,7 +775,8 @@ export default function Progress() {
       await addDoc(collection(db, 'questionResults'), questionResult);
       console.log('✅ Question result recorded:', { questionId, isCorrect, topic });
       
-      await trackStudyActivity('exam_attempt', 2, { 
+      // Use centralized tracking function
+      await recordActivity('exam_attempt', 2, { 
         questionId, 
         isCorrect, 
         topic 
@@ -1476,7 +1441,7 @@ export default function Progress() {
         </View>
       )}
 
-              {/* Quick Actions */}
+      {/* Quick Actions */}
       <View style={styles.actionsContainer}>
         <TouchableOpacity 
           style={[

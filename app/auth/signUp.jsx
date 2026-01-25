@@ -428,7 +428,7 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 1,
-    borderColor: '#ddd',
+    borderColor: '#242222ff',
     borderRadius: 10,
     padding: 15,
     fontSize: 16,
@@ -436,7 +436,7 @@ const styles = StyleSheet.create({
     fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
     ...Platform.select({
       ios: {
-        shadowColor: '#000',
+        shadowColor: '#3d3b3bff',
         shadowOffset: { width: 0, height: 1 },
         shadowOpacity: 0.05,
         shadowRadius: 2,

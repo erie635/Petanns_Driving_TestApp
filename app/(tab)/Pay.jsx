@@ -1,4 +1,3 @@
-// app/components/Home/Pays.jsx
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -12,26 +11,9 @@ import {
   Vibration,
   Platform
 } from 'react-native';
-import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
 import { useRouter } from 'expo-router';
-import { getFirestore, collection, query, where, getDocs, addDoc } from 'firebase/firestore';
-
-// FIREBASE CONFIG
-const firebaseConfig = {
-  apiKey: "AIzaSyBM2yGqWQ3nzs2nWLzMT2Jor3zvfN95ScA",
-  authDomain: "harmflow-driving-school-test.firebaseapp.com",
-  projectId: "harmflow-driving-school-test",
-  storageBucket: "harmflow-driving-school-test.firebasestorage.app",
-  messagingSenderId: "330544758296",
-  appId: "1:330544758296:web:22096789c88a54c3590d6d",
-  measurementId: "G-ZNBJNZN10N"
-};
-
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
+import { collection, query, where, getDocs, addDoc } from 'firebase/firestore';
+import { auth, db } from '../config/firebaseConfig'; // ✅ FIXED IMPORT PATH
 
 const PAYMENT_URL = "https://daraja.cogsandcores.com/initiate";
 
@@ -474,7 +456,7 @@ const Pays = () => {
   // Handle image press with vibration
   const handleImagePress = () => {
     if (Platform.OS !== 'web') {
-      Vibration.vibrate(50);
+     Vibration.vibrate(1000);
     }
     handlePayment();
   };

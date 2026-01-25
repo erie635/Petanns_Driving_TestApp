@@ -607,7 +607,7 @@ const RevisionScreen = () => {
           <Text style={styles.backButtonText}></Text>
         </TouchableOpacity>
         
-        <Text style={styles.title}>📚 General Question and Answers</Text>
+        <Text style={styles.title}>📚 General Questions and Answer</Text>
         <Text style={styles.subtitle}>42 Questions & Answers</Text>
       </View>
 
