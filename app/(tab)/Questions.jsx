@@ -15,10 +15,12 @@ import {
 } from "react-native";
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db, trackExamActivity } from '../config/firebaseConfig';
+import { LinearGradient } from 'expo-linear-gradient';   // ✅ ADDED
 
 const QuestionAnswer = {
+  // ... (your existing data, unchanged)
   Question: [
     "1: What is the traffic rule that drivers must follow in Kenya?",
     "2: Describe this road sign?",
@@ -223,7 +225,7 @@ function CustomButton({ text, type = "fill", onPress, style = {}, disabled = fal
   );
 }
 
-// ✅ FIREBASE FUNCTION TO MARK COMPLETION
+// Firebase functions remain unchanged
 const markAllQuestionsCompleted = async (userEmail, totalQuestions, score, setUserCompletionStatus) => {
   try {
     if (!userEmail) {
@@ -269,7 +271,7 @@ const markAllQuestionsCompleted = async (userEmail, totalQuestions, score, setUs
     
     Alert.alert(
       "🎉 Congratulations!",
-      `Hello ${userData.displayName}, you have successfully completed all ${totalQuestions} questions!\n\n📊 Your Score: ${score}/${totalQuestions} (${userData.percentage}%)\n\n✅ PaperRevision is now UNLOCKED for your account.\n\n🔥 Progress saved to Firebase.`,
+      `Hello ${userData.displayName}, you have successfully completed all ${totalQuestions} questions!\n\n📊 Your Score: ${score}/${totalQuestions} (${userData.percentage}%)\n\n✅ PaperRevision is now UNLOCKED for your account.\n\n.`,
       [
         { 
           text: "Continue Review", 
@@ -286,7 +288,6 @@ const markAllQuestionsCompleted = async (userEmail, totalQuestions, score, setUs
   }
 };
 
-// ✅ FIREBASE FUNCTION TO CHECK COMPLETION STATUS
 const checkUserCompletionStatus = async (userEmail, setUserCompletionStatus) => {
   try {
     if (!userEmail) {
@@ -355,96 +356,36 @@ const Questions = ({ onBack, user }) => {
   
   const totalQuestions = QuestionAnswer.Question.length;
 
-  // ✅ SIMPLIFIED NAVIGATION FUNCTION - WORKS THE SAME ON ALL DEVICES
   const handleNavigateToFlashCard = () => {
     console.log('🔄 Navigating to Explore/FlashCard...');
-    // Use router.replace for consistent navigation behavior
     router.push({pathname:"/home", params:{showQuestions: "false"}});
   };
-  const handleSmartBack = () => {
-    if (selectedCourse) {
-      // If we're viewing course details, go back to course list
-      setSelectedCourse(null);
-    } else if (showCourseList) {
-      // If we're viewing course list, go back to main screen
-      setShowCourseList(false);
-    } else {
-      // If we're on main screen, navigate to NoCourse file
-      router.push('./NoCourse');
-    }
-  };
 
-  // ✅ SIMPLIFIED BACK HANDLER - CONSISTENT BEHAVIOR
   const handleBackPress = () => {
     if (examCompleted || showScoreModal) {
-      // If exam is completed, go directly to FlashCard
       handleNavigateToFlashCard();
+      return true;
     } else {
-      // If in middle of exam, show confirmation
       Alert.alert(
         "⚠️ Exit Exam",
         "Are you sure you want to exit? Your current progress will be lost.",
         [
           {
             text: "Continue Exam",
-            style: "cancel"
+            style: "cancel",
+            onPress: () => console.log("User chose to continue exam")
           },
           {
             text: "Exit",
-            onPress: handleNavigateToFlashCard(),
+            onPress: handleNavigateToFlashCard,
             style: "destructive"
           }
         ]
       );
+      return true;
     }
-    return true; // Prevent default back behavior
   };
 
-  // ✅ STORE USER EMAIL AND FETCH USER DATA FROM FIREBASE
-  useEffect(() => {
-    const initializeUser = async () => {
-      if (user && user.email) {
-        try {
-          console.log('👤 Initializing user:', user.email);
-          
-          await AsyncStorage.setItem('userEmail', user.email);
-          await AsyncStorage.setItem('lastLoggedInUser', user.email);
-          
-          await checkUserCompletionStatus(user.email, setUserCompletionStatus);
-          
-          const userDocRef = doc(db, 'userProgress', user.email);
-          const unsubscribe = onSnapshot(userDocRef, (doc) => {
-            if (doc.exists()) {
-              const userDataFromFirebase = doc.data();
-              console.log('🔥 Real-time user data update:', userDataFromFirebase);
-              setUserData(userDataFromFirebase);
-            } else {
-              console.log('📊 No user data found in Firebase, creating default');
-              setUserData({
-                email: user.email,
-                displayName: user.email.split('@')[0],
-                hasCompletedAllQuestions: false,
-                score: 0,
-                percentage: '0'
-              });
-            }
-            setLoading(false);
-          });
-
-          return () => unsubscribe();
-        } catch (error) {
-          console.error('❌ Error initializing user:', error);
-          setLoading(false);
-        }
-      } else {
-        setLoading(false);
-      }
-    };
-
-    initializeUser();
-  }, [user]);
-
-  // ✅ ADDED: TRACK EXAM START WHEN COMPONENT LOADS
   useEffect(() => {
     if (user?.email) {
       trackExamActivity.start('driving_theory_test');
@@ -453,20 +394,14 @@ const Questions = ({ onBack, user }) => {
     }
   }, [user]);
 
-  // ✅ FIXED BACK BUTTON HANDLER - SIMPLIFIED AND CONSISTENT
   useEffect(() => {
-    const backHandler = BackHandler.addEventListener(
-      'hardwareBackPress',
-      handleBackPress
-    );
-
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', handleBackPress);
     return () => backHandler.remove();
-  }, [examCompleted, showScoreModal]); // Add dependencies to ensure latest state
+  }, [examCompleted, showScoreModal]);
 
   useEffect(() => {
     loadHistory();
     startTimer();
-    
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
@@ -478,7 +413,6 @@ const Questions = ({ onBack, user }) => {
       if (historyData) {
         const parsedHistory = JSON.parse(historyData);
         setHistory(parsedHistory);
-        
         if (parsedHistory.length > 0) {
           setHasCompletedExam(true);
           setShowExitHistoryButtons(true);
@@ -514,7 +448,6 @@ const Questions = ({ onBack, user }) => {
 
   const startTimer = () => {
     if (timerRef.current) clearInterval(timerRef.current);
-    
     timerRef.current = setInterval(() => {
       setTimeLeft(prev => {
         if (prev <= 1) {
@@ -548,13 +481,7 @@ const Questions = ({ onBack, user }) => {
     if (user?.email) {
       const isCorrect = selectedAnswer === QuestionAnswer.CorrectAnswers[currentQuestionIndex];
       const timeSpent = 90 - timeLeft;
-      
-      trackExamActivity.attempt(
-        currentQuestionIndex,
-        selectedAnswer,
-        isCorrect,
-        timeSpent
-      );
+      trackExamActivity.attempt(currentQuestionIndex, selectedAnswer, isCorrect, timeSpent);
     }
 
     if (selectedAnswer === QuestionAnswer.CorrectAnswers[currentQuestionIndex]) {
@@ -591,13 +518,7 @@ const Questions = ({ onBack, user }) => {
       const examDuration = examStartTimeRef.current ? 
         Math.round((Date.now() - examStartTimeRef.current) / 60000) : 30;
       const passed = score >= 32;
-      
-      trackExamActivity.complete(
-        score,
-        totalQuestions,
-        examDuration,
-        passed
-      );
+      trackExamActivity.complete(score, totalQuestions, examDuration, passed);
     }
 
     if (user && user.email) {
@@ -679,139 +600,211 @@ const Questions = ({ onBack, user }) => {
     );
   };
 
+  useEffect(() => {
+    const initializeUser = async () => {
+      if (user && user.email) {
+        try {
+          console.log('👤 Initializing user:', user.email);
+          
+          await AsyncStorage.setItem('userEmail', user.email);
+          await AsyncStorage.setItem('lastLoggedInUser', user.email);
+          
+          const defaultUserData = {
+            email: user.email,
+            displayName: user.email.split('@')[0],
+            hasCompletedAllQuestions: false,
+            score: 0,
+            percentage: '0'
+          };
+          
+          setUserData(defaultUserData);
+          setUserCompletionStatus({
+            email: user.email,
+            completed: false,
+            timestamp: null,
+            displayName: defaultUserData.displayName,
+            score: 0,
+            percentage: '0',
+            lastCompleted: null
+          });
+          
+          setLoading(false);
+          
+          const tryFirebase = async () => {
+            try {
+              console.log('🔍 Attempting to check Firebase completion status...');
+              await checkUserCompletionStatus(user.email, setUserCompletionStatus);
+              console.log('✅ Firebase data loaded successfully');
+            } catch (firebaseError) {
+              console.log('⚠️ Using offline mode, Firebase not available');
+            }
+          };
+          
+          tryFirebase();
+          
+        } catch (error) {
+          console.error('❌ Error initializing user:', error);
+          setLoading(false);
+        }
+      } else {
+        setLoading(false);
+      }
+    };
+
+    initializeUser();
+  }, [user]);
+
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#0075ff" />
-        <Text style={styles.loadingText}>Loading your data from Firebase...</Text>
+        <Text style={styles.loadingText}>Loading your data...</Text>
       </View>
     );
   }
 
   const displayName = userData?.displayName || user?.email?.split('@')[0] || 'Student';
 
+  // ✅ MODIFIED RETURN: Gradient wrapper added
   return (
-    <ScrollView style={styles.container}>
-      <View style={styles.content}>
-        {/* SIMPLIFIED BACK BUTTON - CONSISTENT BEHAVIOR */}
-        <TouchableOpacity 
-          style={styles.backButton}
-          onPress={handleBackPress}
-        >
-          <Text style={styles.backButtonText}>← Back</Text>
-        </TouchableOpacity>
+    <View style={{ flex: 1 }}>
+      {/* 🔵 ABSOLUTE GRADIENT WITH NEGATIVE INSETS TO COVER ANY GAPS */}
+      <LinearGradient
+        colors={['#fff', '#3895d3', '#000000']}
+        locations={[0.03, 0.57, 0.97]}
+        start={{ x: 0.5, y: 0.5 }}
+        end={{ x: 1, y: 1 }}
+        style={{
+          position: 'absolute',
+          top: -20,
+          left: -20,
+          right: -20,
+          bottom: -20,
+        }}
+      />
 
-        <View style={styles.userStatusContainer}>
-          <View style={styles.userHeader}>
-            <Text style={styles.userWelcome}>👋 Welcome, {displayName}</Text>
-            <Text style={styles.userEmail}>📧 {user?.email}</Text>
-          </View>
-          
-          {userCompletionStatus && (
-            <View style={styles.completionStatus}>
-              <Text style={[
-                styles.completionStatusText,
-                userCompletionStatus.completed ? styles.completedText : styles.notCompletedText
-              ]}>
-                {userCompletionStatus.completed ? 
-                  `✅ PaperRevision UNLOCKED | Score: ${userCompletionStatus.score}/${totalQuestions} (${userCompletionStatus.percentage}%)` : 
-                  '❌ Complete all 42 questions to unlock PaperRevision'
-                }
-              </Text>
+      {/* 🔵 ORIGINAL SCROLLVIEW (now on top of gradient) */}
+      <ScrollView style={styles.container}>
+        <View style={styles.content}>
+          <TouchableOpacity 
+            style={styles.backButton}
+            onPress={handleBackPress}
+          >
+            <Text style={styles.backButtonText}>← Back</Text>
+          </TouchableOpacity>
+
+          <View style={styles.userStatusContainer}>
+            <View style={styles.userHeader}>
+              <Text style={styles.userWelcome}>👋 Welcome, {displayName}</Text>
+              <Text style={styles.userEmail}>📧 {user?.email}</Text>
             </View>
-          )}
-        </View>
-
-        <Text style={styles.questionIndicator}>
-          Question {currentQuestionIndex + 1} of {totalQuestions}
-        </Text>
-
-        <Text style={[styles.timer, timeLeft < 10 && styles.timerWarning]}>
-          Time left: {timeLeft}s
-        </Text>
-
-        {!examCompleted && currentQuestionIndex > 0 && (
-          <Text style={styles.currentScore}>
-            Current Score: {currentSessionScore}
-          </Text>
-        )}
-
-        <Text style={styles.question}>
-          {QuestionAnswer.Question[currentQuestionIndex]}
-        </Text>
-
-        {QuestionAnswer.images[currentQuestionIndex] && (
-          <Image 
-            source={QuestionAnswer.images[currentQuestionIndex]} 
-            style={styles.questionImage}
-            resizeMode="contain"
-          />
-        )}
-
-        <View style={styles.answersContainer}>
-          {QuestionAnswer.choices[currentQuestionIndex]?.map((choice, index) => {
-            const isSelected = selectedAnswer === choice;
             
-            return (
-              <CustomButton
-                key={index}
-                text={choice}
-                type={isSelected ? "fill" : "outline"}
-                onPress={() => handleAnswerSelect(choice)}
-                style={styles.answerButton}
-                disabled={examCompleted}
-                buttonColor="#0075ff"
-                textColor="#FFFFFF"
-                outlineButtonColor="#000"
-                outlineTextColor="#0B6623"
-              />
-            );
-          })}
+            {userCompletionStatus && (
+              <View style={styles.completionStatus}>
+                <Text style={[
+                  styles.completionStatusText,
+                  userCompletionStatus.completed ? styles.completedText : styles.notCompletedText
+                ]}>
+                  {userCompletionStatus.completed ? 
+                    `✅ PaperRevision UNLOCKED | Score: ${userCompletionStatus.score}/${totalQuestions} (${userCompletionStatus.percentage}%)` : 
+                    '❌ Complete all 42 questions to unlock PaperRevision'
+                  }
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <Text style={styles.questionIndicator}>
+            Question {currentQuestionIndex + 1} of {totalQuestions}
+          </Text>
+
+          <Text style={[styles.timer, timeLeft < 10 && styles.timerWarning]}>
+            Time left: {timeLeft}s
+          </Text>
+
+          {!examCompleted && currentQuestionIndex > 0 && (
+            <Text style={styles.currentScore}>
+              Current Score: {currentSessionScore}
+            </Text>
+          )}
+
+          <Text style={styles.question}>
+            {QuestionAnswer.Question[currentQuestionIndex]}
+          </Text>
+
+          {QuestionAnswer.images[currentQuestionIndex] && (
+            <Image 
+              source={QuestionAnswer.images[currentQuestionIndex]} 
+              style={styles.questionImage}
+              resizeMode="contain"
+            />
+          )}
+
+          <View style={styles.answersContainer}>
+            {QuestionAnswer.choices[currentQuestionIndex]?.map((choice, index) => {
+              const isSelected = selectedAnswer === choice;
+              
+              return (
+                <CustomButton
+                  key={index}
+                  text={choice}
+                  type={isSelected ? "fill" : "outline"}
+                  onPress={() => handleAnswerSelect(choice)}
+                  style={styles.answerButton}
+                  disabled={examCompleted}
+                  buttonColor="#0075ff"
+                  textColor="#FFFFFF"
+                  outlineButtonColor="#000"
+                  outlineTextColor="#0B6623"
+                />
+              );
+            })}
+          </View>
+
+          {!examCompleted && (
+            <CustomButton
+              text={
+                currentQuestionIndex < totalQuestions - 1 
+                  ? "Next Question" 
+                  : "Finish Exam"
+              }
+              type="fill"
+              onPress={handleNext}
+              style={styles.nextButton}
+              buttonColor={currentQuestionIndex < totalQuestions - 1 ? "#FF4D00" : "#28a745"}
+              textColor="#FFFFFF"
+            />
+          )}
+
+          <View style={styles.progressBarContainer}>
+            <View 
+              style={[
+                styles.progressBar, 
+                { width: `${((currentQuestionIndex + 1) / totalQuestions) * 100}%` }
+              ]} 
+            />
+          </View>
+
+          <Text style={styles.progressText}>
+            Progress: {currentQuestionIndex + 1}/{totalQuestions} questions
+            {currentQuestionIndex === totalQuestions - 1 && " - Final Question!"}
+          </Text>
+
+          <Text style={styles.noticeText}>
+            N/B. A driver should apply common sense while driving.
+          </Text>
         </View>
-
-        {!examCompleted && (
-          <CustomButton
-            text={
-              currentQuestionIndex < totalQuestions - 1 
-                ? "Next Question" 
-                : "Finish Exam"
-            }
-            type="fill"
-            onPress={handleNext}
-            style={styles.nextButton}
-            buttonColor={currentQuestionIndex < totalQuestions - 1 ? "#FF4D00" : "#28a745"}
-            textColor="#FFFFFF"
-          />
-        )}
-
-        <View style={styles.progressBarContainer}>
-          <View 
-            style={[
-              styles.progressBar, 
-              { width: `${((currentQuestionIndex + 1) / totalQuestions) * 100}%` }
-            ]} 
-          />
-        </View>
-
-        <Text style={styles.progressText}>
-          Progress: {currentQuestionIndex + 1}/{totalQuestions} questions
-          {currentQuestionIndex === totalQuestions - 1 && " - Final Question!"}
-        </Text>
-
-        <Text style={styles.noticeText}>
-          N/B. A driver should apply common sense while driving.
-        </Text>
-      </View>
+      </ScrollView>
 
       {renderScoreModal()}
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    // backgroundColor removed so gradient shows through
   },
   backButton: {
     backgroundColor: '#6c757d',
@@ -964,7 +957,7 @@ const styles = StyleSheet.create({
   },
   noticeText: {
     fontSize: 16,
-    color: '#f13a01',
+    color: '#980002',
     fontWeight: '700',
     textAlign: 'center',
     marginTop: 12,

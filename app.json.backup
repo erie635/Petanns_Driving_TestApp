@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "ios": {
+      "bundleIdentifier": "com.petanns.driving"
+    },
+    "name": "Petanns Driving Test App",
+    "runtimeVersion": "1.0.0",
+    "icon": "./assets/images/pds2.png",
+    "version": "1.0.0",
+    "plugins": [
+      "expo-router",
+      "expo-splash-screen",
+      "expo-updates"
+    ],
+    "slug": "salome",
+    "orientation": "portrait",
+    "android": {
+      "package": "com.petanns.driving",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/pds2.png",
+        "backgroundColor": "#1873bc"
+      }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "4ce2165d-d2b2-4afb-8023-0d0c2a4f8578"
+      }
+    }
+  }
+}

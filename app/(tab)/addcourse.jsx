@@ -10,12 +10,14 @@ import {
   ScrollView,
   Pressable,
   Linking,
-  Alert
+  Alert,
+  Image,
+  KeyboardAvoidingView,  // ✅ ADDED: to handle keyboard
+  Platform               // ✅ ADDED: for platform-specific behavior
 } from "react-native";
 import { GoogleGenAI } from "@google/genai";
-import { trackCourseActivity } from '../config/firebaseConfig'; // ADDED: Import tracking
+import { trackCourseActivity } from '../config/firebaseConfig';
 
-// Initialize the AI with your API key
 const ai = new GoogleGenAI({ apiKey: process.env.EXPO_PUBLIC_GEMINI_API_KEY });
 
 export default function AddCourse() {
@@ -25,13 +27,14 @@ export default function AddCourse() {
   const [topics, setTopics] = useState([]);
   const [selectedTopics, setSelectedTopics] = useState([]);
   const [searchResult, setSearchResult] = useState("");
+  const [searchImage, setSearchImage] = useState(null);
   const [apiStatus, setApiStatus] = useState("untested");
 
   // Function to call the actual Gemini API
   const callGeminiAPI = async (prompt) => {
     try {
       const response = await ai.models.generateContent({
-        model: "gemini-2.0-flash", // or "gemini-2.5-flash" when available
+        model: "gemini-2.0-flash",
         contents: prompt,
       });
       return response.text;
@@ -109,7 +112,7 @@ export default function AddCourse() {
       const generatedTopics = await generateTopicsWithAPI(courseText);
       setTopics(generatedTopics);
       
-      // ADDED: Track course creation activity
+      // Track course creation activity
       if (generatedTopics.length > 0) {
         await trackCourseActivity.create(courseText, generatedTopics.length, generatedTopics);
         console.log('📚 Course generation tracked:', courseText);
@@ -130,6 +133,7 @@ export default function AddCourse() {
 
     if (searchResult) {
       setSearchResult("");
+      setSearchImage(null);
       return;
     }
 
@@ -138,7 +142,10 @@ export default function AddCourse() {
       const result = await searchTopicWithAPI(courseText);
       setSearchResult(result);
       
-      // ADDED: Track search activity
+      const imageUrl = `https://source.unsplash.com/400x200/?${encodeURIComponent(courseText)}`;
+      setSearchImage(imageUrl);
+
+      // Track search activity
       await trackCourseActivity.search(courseText, result.length);
       console.log('🔍 Search activity tracked:', courseText);
     } catch (error) {
@@ -163,7 +170,6 @@ export default function AddCourse() {
       return;
     }
     
-    // ADDED: Course creation confirmation with tracking
     Alert.alert(
       "Course Created Successfully!",
       `Created course with ${selectedTopics.length} topics: ${selectedTopics.join(", ")}`,
@@ -194,138 +200,158 @@ export default function AddCourse() {
   };
 
   return (
-    <ScrollView style={styles.container}>
-      <Text style={styles.title}>Create New Course</Text>
-      <Text style={styles.subtitle}>What do you want to learn today?</Text>
-      <Text style={styles.subtitle2}>
-        Enter any topic you want to learn about. For example, "Introduction to Driving Classes", 
-        "vehicle maintenance", "Anything about computer packages", or "or basic computer skills".
-      </Text>
-
-      {/* API Status Card */}
-      <View style={styles.apiStatusCard}>
-        <Text style={styles.apiStatusTitle}>Network Connection Status</Text>
-        <View style={styles.apiStatusRow}>
-          <View style={[
-            styles.statusIndicator, 
-            apiStatus === "untested" && styles.statusUntested,
-            apiStatus === "testing" && styles.statusTesting,
-            apiStatus === "success" && styles.statusSuccess,
-            apiStatus === "failed" && styles.statusFailed
-          ]} />
-          <Text style={styles.apiStatusText}>
-            {apiStatus === "untested" && "Not tested yet"}
-            {apiStatus === "testing" && "Testing connection..."}
-            {apiStatus === "success" && "Connected successfully"}
-            {apiStatus === "failed" && "Connection failed"}
-          </Text>
-        </View>
-        <Text style={styles.apiHelpText}>
-          Having Connection issues? Check your Network Seting to ensure it is  properly configured for the Better connection.
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0} // ✅ ADDED: adjust offset as needed
+    >
+      <ScrollView
+        style={styles.container}
+        keyboardShouldPersistTaps="handled" // ✅ ADDED: allows tapping buttons while keyboard is open
+        contentContainerStyle={styles.scrollContent} // ✅ ADDED: extra bottom padding
+      >
+        <Text style={styles.title}>Create New Course</Text>
+        <Text style={styles.subtitle}>What do you want to learn today?</Text>
+        <Text style={styles.subtitle2}>
+          Enter any topic you want to learn about. For example, "Introduction to Driving Classes", 
+          "vehicle maintenance", "Anything about computer packages", or "or basic computer skills".
         </Text>
-        <View style={styles.apiButtonRow}>
-          <TouchableOpacity style={styles.testButton} onPress={testApiConnection}>
-            <Text style={styles.testButtonText}>Test Network Connection</Text>
+
+        {/* API Status Card */}
+        <View style={styles.apiStatusCard}>
+          <Text style={styles.apiStatusTitle}>Network Connection Status</Text>
+          <View style={styles.apiStatusRow}>
+            <View style={[
+              styles.statusIndicator, 
+              apiStatus === "untested" && styles.statusUntested,
+              apiStatus === "testing" && styles.statusTesting,
+              apiStatus === "success" && styles.statusSuccess,
+              apiStatus === "failed" && styles.statusFailed
+            ]} />
+            <Text style={styles.apiStatusText}>
+              {apiStatus === "untested" && "Not tested yet"}
+              {apiStatus === "testing" && "Testing connection..."}
+              {apiStatus === "success" && "Connected successfully"}
+              {apiStatus === "failed" && "Connection failed"}
+            </Text>
+          </View>
+          <Text style={styles.apiHelpText}>
+            Having Connection issues? Check your Network Setting to ensure it is properly configured for the Better connection.
+          </Text>
+          <View style={styles.apiButtonRow}>
+            <TouchableOpacity style={styles.testButton} onPress={testApiConnection}>
+              <Text style={styles.testButtonText}>Test Network Connection</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <TextInput
+          placeholder="Enter any topic you want to learn about..."
+          style={styles.TextInput}
+          numberOfLines={3}
+          multiline={true}
+          value={courseText}
+          onChangeText={setCourseText}
+        />
+
+        <View style={styles.buttonRow}>
+          <TouchableOpacity
+            style={[styles.button, styles.outlineButton]}
+            onPress={onGenerateTopic}
+            disabled={loading}
+          >
+            {!loading ? (
+              <Text style={[styles.buttonText, styles.outlineText]}>
+                {topics.length > 0 ? "Hide Topics" : "Generate Topics"}
+              </Text>
+            ) : (
+              <ActivityIndicator size={"small"} color="#0075ff" />
+            )}
+          </TouchableOpacity>
+
+          <View style={styles.buttonSpacer} />
+
+          <TouchableOpacity
+            style={[styles.button, styles.fillButton]}
+            onPress={onSearchTopic}
+            disabled={searchLoading}
+          >
+            {!searchLoading ? (
+              <Text style={[styles.buttonText, styles.fillText]}>
+                {searchResult ? "Hide Search" : "Search Topic"}
+              </Text>
+            ) : (
+              <ActivityIndicator size={"small"} color="#FFFFFF" />
+            )}
           </TouchableOpacity>
         </View>
-      </View>
 
-      <TextInput
-        placeholder="Enter any topic you want to learn about..."
-        style={styles.TextInput}
-        numberOfLines={3}
-        multiline={true}
-        value={courseText}
-        onChangeText={setCourseText}
-      />
-
-      <View style={styles.buttonRow}>
-        <TouchableOpacity
-          style={[styles.button, styles.outlineButton]}
-          onPress={onGenerateTopic}
-          disabled={loading}
-        >
-          {!loading ? (
-            <Text style={[styles.buttonText, styles.outlineText]}>
-              {topics.length > 0 ? "Hide Topics" : "Generate Topics"}
-            </Text>
-          ) : (
-            <ActivityIndicator size={"small"} color="#0075ff" />
-          )}
-        </TouchableOpacity>
-
-        <View style={styles.buttonSpacer} />
-
-        <TouchableOpacity
-          style={[styles.button, styles.fillButton]}
-          onPress={onSearchTopic}
-          disabled={searchLoading}
-        >
-          {!searchLoading ? (
-            <Text style={[styles.buttonText, styles.fillText]}>
-              {searchResult ? "Hide Search" : "Search Topic"}
-            </Text>
-          ) : (
-            <ActivityIndicator size={"small"} color="#FFFFFF" />
-          )}
-        </TouchableOpacity>
-      </View>
-
-      {searchResult ? (
-        <View style={styles.searchResultContainer}>
-          <Text style={styles.searchResultTitle}>Search Results:</Text>
-          <Text style={styles.searchResultText}>{searchResult}</Text>
-        </View>
-      ) : null}
-
-      {topics.length > 0 && (
-        <>
-          <Text style={styles.sectionTitle}>Select topics for your course:</Text>
-
-          <View style={styles.topicsContainer}>
-            {topics.map((item, index) => (
-              <Pressable
-                key={index}
-                style={[
-                  styles.topicItem,
-                  selectedTopics.includes(item) && styles.selectedTopicItem,
-                ]}
-                onPress={() => toggleTopicSelection(item)}
-              >
-                <Text
-                  style={[
-                    styles.topicText,
-                    selectedTopics.includes(item) && styles.selectedTopicText,
-                  ]}
-                >
-                  {item}
-                </Text>
-              </Pressable>
-            ))}
+        {searchResult ? (
+          <View style={styles.searchResultContainer}>
+            <Text style={styles.searchResultTitle}>Search Results:</Text>
+            <Text style={styles.searchResultText}>{searchResult}</Text>
+            {searchImage && (
+              <Image
+                source={{ uri: searchImage }}
+                style={styles.searchImage}
+                resizeMode="cover"
+              />
+            )}
           </View>
+        ) : null}
 
-          {selectedTopics.length > 0 && (
-            <TouchableOpacity
-              style={[styles.button, styles.fillButton, styles.createButton]}
-              onPress={createCourse}
-            >
-              <Text style={[styles.buttonText, styles.fillText]}>
-                Create Course with {selectedTopics.length} Topics
-              </Text>
-            </TouchableOpacity>
-          )}
-        </>
-      )}
-    </ScrollView>
+        {topics.length > 0 && (
+          <>
+            <Text style={styles.sectionTitle}>Select topics for your course:</Text>
+
+            <View style={styles.topicsContainer}>
+              {topics.map((item, index) => (
+                <Pressable
+                  key={index}
+                  style={[
+                    styles.topicItem,
+                    selectedTopics.includes(item) && styles.selectedTopicItem,
+                  ]}
+                  onPress={() => toggleTopicSelection(item)}
+                >
+                  <Text
+                    style={[
+                      styles.topicText,
+                      selectedTopics.includes(item) && styles.selectedTopicText,
+                    ]}
+                  >
+                    {item}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            {selectedTopics.length > 0 && (
+              <TouchableOpacity
+                style={[styles.button, styles.fillButton, styles.createButton]}
+                onPress={createCourse}
+              >
+                <Text style={[styles.buttonText, styles.fillText]}>
+                  Create Course with {selectedTopics.length} Topics
+                </Text>
+              </TouchableOpacity>
+            )}
+          </>
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
-// Your existing styles remain exactly the same
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: 16,
     backgroundColor: "#fff"
+  },
+  // ✅ ADDED: to give extra scroll space when keyboard is open
+  scrollContent: {
+    paddingBottom: 40,
   },
   title: {
     fontSize: 24,
@@ -359,7 +385,7 @@ const styles = StyleSheet.create({
     textAlignVertical: "top",
     borderColor: "#686363",
   },
-    buttonRow: {
+  buttonRow: {
     flexDirection: "row",
     marginTop: 20,
     justifyContent: "space-between",
@@ -372,7 +398,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flex: 1,
   },
-
   fillButton: {
     backgroundColor: "#0075ff"
   },
@@ -391,7 +416,7 @@ const styles = StyleSheet.create({
   outlineText: {
     color: "#0075ff"
   },
- buttonSpacer: {
+  buttonSpacer: {
     width: 10
   },
   searchResultContainer: {
@@ -413,6 +438,12 @@ const styles = StyleSheet.create({
     color: "#333",
     lineHeight: 20
   },
+  searchImage: {
+    width: '100%',
+    height: 200,
+    borderRadius: 8,
+    marginTop: 12,
+  },
   sectionTitle: {
     textAlign: "center",
     marginTop: 30,
@@ -422,7 +453,7 @@ const styles = StyleSheet.create({
   },
   topicsContainer: {
     marginTop: 15,
-    paddingHorizontal: 10
+    paddingHorizontal: 7
   },
   topicItem: {
     padding: 15,

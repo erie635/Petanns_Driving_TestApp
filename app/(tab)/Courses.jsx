@@ -1,230 +1,115 @@
-import { View, Text, FlatList, TouchableOpacity, Image, StyleSheet, Dimensions, Animated, Linking, Platform, ScrollView, BackHandler, Alert } from "react-native";
-import React, { useState, useEffect, useRef } from "react";
+import { View, Text, FlatList, TouchableOpacity, Image, StyleSheet, Dimensions, Platform, ScrollView, BackHandler } from "react-native";
+import React, { useState, useEffect } from "react";
 import { auth, db } from "../config/firebaseConfig";
 import { doc, getDoc } from "firebase/firestore";
-import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from 'expo-router';
-
-// Conditional import for WebView (mobile only)
-let WebView;
-if (Platform.OS !== 'web') {
-  try {
-    WebView = require('react-native-webview').WebView;
-  } catch (error) {
-    console.log("WebView not available:", error);
-  }
-}
+import { LinearGradient } from 'expo-linear-gradient';
 
 // Get screen dimensions for responsive design
-const { width, height } = Dimensions.get('window');
-const isSmallPhone = width < 375; // iPhone SE, small Android
-const isPhone = width >= 375 && width < 768; // Most phones
-const isTablet = width >= 768 && width < 1024; // Tablet threshold
-const isDesktop = width >= 1024; // Desktop threshold
+const { height, width } = Dimensions.get('window');
+const isSmallScreen = height < 700;
+const isPhone = width >= 375 && width < 768;
+const isTablet = width >= 768 && width < 1024;
+const isDesktop = width >= 1024;
 
-// UNIFIED IMAGE DIMENSIONS - Same size for all devices
+// Convert to vw/vh units
+const vw = (percentage) => Platform.OS === 'web' ? `${percentage}vw` : (width * percentage / 100);
+const vh = (percentage) => Platform.OS === 'web' ? `${percentage}vh` : (height * percentage / 100);
+
+// Button component
+function Button({ text, type = "fill", onPress, style = {} }) {
+  return (
+    <TouchableOpacity 
+      onPress={onPress} 
+      style={[
+        styles.button,
+        type === "fill" ? styles.fillButton : styles.outlineButton,
+        style
+      ]}
+    >
+      <Text style={[
+        styles.buttonText,
+        type === "fill" ? styles.fillText : styles.outlineText
+      ]}>
+        {text}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+// Unified image dimensions
 const getImageDimensions = () => {
-  // Use percentage-based dimensions for consistent sizing
-  const cardWidth = isDesktop ? width * 0.28 : 
-                   isTablet ? width * 0.42 : 
-                   width * 0.9; // Single column for phones
+  const cardWidth = isDesktop ? vw(28) : 
+                   isTablet ? vw(42) : 
+                   vw(90);
   
-  const imageHeight = isDesktop ? 180 : 
-                     isTablet ? 160 : 
-                     isPhone ? 170 : 
-                     150; // Small phones
+  const imageHeight = isDesktop ? vh(20) : 
+                     isTablet ? vh(18) : 
+                     isPhone ? vh(22) : 
+                     vh(18);
   
   return {
-    courseImage: { width: cardWidth - 40, height: imageHeight }, // Consistent width within cards
-    backgroundImage: { width: '100%', height: '100%' },
-    videoContainer: { 
-      width: isDesktop ? 650 : 
-             isTablet ? width * 0.9 : 
-             width * 0.95, 
-      height: isDesktop ? 360 : 
-              isTablet ? 300 : 
-              isPhone ? 220 : 
-              180 
+    courseImage: { 
+      width: typeof cardWidth === 'string' ? cardWidth : cardWidth - vw(4),
+      height: imageHeight 
     },
-    cardWidth: cardWidth // Return card width for consistent layout
+    cardWidth: cardWidth
   };
-};
-
-// Balloon component
-const Balloon = ({ color, size, duration, delay }) => {
-  const translateY = useRef(new Animated.Value(height)).current;
-
-  useEffect(() => {
-    Animated.timing(translateY, {
-      toValue: -200,
-      duration: duration,
-      delay: delay,
-      useNativeDriver: true,
-    }).start();
-  }, []);
-
-  return (
-    <Animated.View
-      style={{
-        position: 'absolute',
-        left: Math.random() * width,
-        transform: [{ translateY }],
-        width: size,
-        height: size * 1.2,
-        borderRadius: size / 2,
-        backgroundColor: color,
-      }}
-    />
-  );
 };
 
 export default function Courses() {
   const router = useRouter();
-  const [showCourseList, setShowCourseList] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [userName, setUserName] = useState("Student");
-  const [userEmail, setUserEmail] = useState("");
   const [loading, setLoading] = useState(true);
-  const [showBalloons, setShowBalloons] = useState(false);
-  const [isVideoVisible, setIsVideoVisible] = useState(false);
 
   const imageDimensions = getImageDimensions();
 
-  // ✅ SIMPLIFIED NAVIGATION FUNCTION - WORKS THE SAME ON ALL DEVICES
+  // Navigation: go to home with params
   const handleNavigateToFlashCard = () => {
-    console.log('🔄 Navigating to Explore/FlashCard...');
-    // Use router.replace for consistent navigation behavior
-    router.push({pathname:"/home", params:{showQuestions: "false"}});
+    router.push({ pathname: "/home", params: { showQuestions: "false" } });
   };
 
-  // ✅ SIMPLIFIED BACK HANDLER - CONSISTENT BEHAVIOR
+  // Back handler: if course selected, go back to list; else go to home
   const handleBackPress = () => {
     if (selectedCourse) {
-      // If we're viewing course details, go back to course list
       setSelectedCourse(null);
-    } else if (showCourseList) {
-      // If we're viewing course list, go back to main screen
-      setShowCourseList(false);
+      return true;
     } else {
-      // If we're on main screen, navigate directly to FlashCard
       handleNavigateToFlashCard();
+      return true;
     }
-    return true; // Prevent default back behavior
   };
 
-  // ✅ FIXED BACK BUTTON HANDLER - SIMPLIFIED AND CONSISTENT
   useEffect(() => {
-    const backHandler = BackHandler.addEventListener(
-      'hardwareBackPress',
-      handleBackPress
-    );
-
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', handleBackPress);
     return () => backHandler.remove();
-  }, [selectedCourse, showCourseList]); // Add dependencies to ensure latest state
+  }, [selectedCourse]);
 
-  const handleBrowseCourses = () => {
-    setShowBalloons(true);
-    setTimeout(() => {
-      setShowCourseList(true);
-      setShowBalloons(false);
-    }, 2000);
-  };
-
-  const handlePlayVideo = () => {
-    setIsVideoVisible(true);
-  };
-
-  // Get dynamic button text based on current state
-  const getBackButtonText = () => {
-    if (selectedCourse) {
-      return "Back to Courses";
-    } else if (showCourseList) {
-      return "Back to Explore";
-    } else {
-      return "Back to FlashCard";
-    }
-  };
-
-  // Get dynamic button color based on current state
-  const getBackButtonColor = () => {
-    if (selectedCourse) {
-      return '#FFA500';
-    } else if (showCourseList) {
-      return '#0075ff';
-    } else {
-      return '#0075ff';
-    }
-  };
-
-  // Platform-specific video renderer
-  const renderVideoPlayer = () => {
-    const videoUrl = 'https://youtu.be/Ci11xo0SzZU?si=Xg8A9K17zc_cVxKs';
-    const videoId = 'Ci11xo0SzZU';
-    const embedUrl = `https://www.youtube.com/embed/${videoId}?autoplay=1&loop=1&playlist=${videoId}`;
-    
-    if (Platform.OS === 'web') {
-      return (
-        <iframe
-          width="100%"
-          height="100%"
-          src={embedUrl}
-          frameBorder="0"
-          allow="autoplay; encrypted-media"
-          allowFullScreen
-          style={styles.videoPlayer}
-        />
-      );
-    } else if (WebView) {
-      return (
-        <WebView
-          style={styles.videoPlayer}
-          javaScriptEnabled={true}
-          domStorageEnabled={true}
-          source={{ uri: embedUrl }}
-          allowsFullscreenVideo={true}
-        />
-      );
-    } else {
-      return (
-        <TouchableOpacity 
-          style={styles.videoPlaceholder}
-          onPress={() => Linking.openURL(videoUrl)}
-        >
-          <View style={styles.videoPlaceholderContent}>
-            <Ionicons name="open-outline" size={isDesktop ? 60 : isSmallPhone ? 30 : 50} color="white" />
-            <Text style={styles.videoPlaceholderText}>Tap to open video in browser</Text>
-          </View>
-        </TouchableOpacity>
-      );
-    }
-  };
-
-  // Fetch user data from Firestore
+  // Fetch user data
   useEffect(() => {
-      const fetchUserData = async () => {
-          try {
-              const user = auth.currentUser;
-              if (user) {
-                  setUserEmail(user.email);
-                  const userDoc = await getDoc(doc(db, "user", user.email));
-                  if (userDoc.exists()) {
-                      const userData = userDoc.data();
-                      setUserName(userData.name || userData.fullName || user.email.split('@')[0]);
-                  } else {
-                      setUserName(user.email.split('@')[0]);
-                  }
-              }
-          } catch (error) {
-              console.error("Error fetching user data:", error);
-          } finally {
-              setLoading(false);
+    const fetchUserData = async () => {
+      try {
+        const user = auth.currentUser;
+        if (user) {
+          const userDoc = await getDoc(doc(db, "user", user.email));
+          if (userDoc.exists()) {
+            const userData = userDoc.data();
+            setUserName(userData.name || userData.fullName || user.email.split('@')[0]);
+          } else {
+            setUserName(user.email.split('@')[0]);
           }
-      };
-
-      fetchUserData();
+        }
+      } catch (error) {
+        console.error("Error fetching user data:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchUserData();
   }, []);
 
-  // Course data with optimized image references
+  // Course data
   const courselist = [
     { 
       id: '1', 
@@ -306,55 +191,78 @@ export default function Courses() {
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <Text style={styles.loadingText}>Loading user data...</Text>
-      </View>
+      <LinearGradient
+        colors={['#fff', '#3895d3', '#000000']}
+        locations={[0.03, 0.57, 0.97]}
+        start={{ x: 0.5, y: 0.5 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.container}
+      >
+        <View style={styles.loadingContainer}>
+          <Text style={styles.loadingText}>Loading user data...</Text>
+        </View>
+      </LinearGradient>
     );
   }
 
+  // Show course details if a course is selected
   if (selectedCourse) {
     return (
-      <ScrollView style={styles.detailContainer} contentContainerStyle={styles.detailContent}>
-        <Text style={styles.welcomeText}>
-          Welcome, {userName}!
-        </Text>
-        <Text style={styles.courseTitle}>
-          {selectedCourse.title}
-        </Text>
-        
-        <Text style={styles.courseDescription}>
-          {selectedCourse.description}
-        </Text>
-        
-        <FlatList
-          scrollEnabled={false}
-          data={selectedCourse.questions || selectedCourse.Standard}
-          keyExtractor={(item, index) => index.toString()}
-          renderItem={({ item }) => (
-            <View style={styles.questionItem}>
-              <Text style={styles.questionText}>{item}</Text>
-            </View>
-          )}
-        />
-        
-        {/* SIMPLIFIED BACK BUTTON - CONSISTENT BEHAVIOR */}
-        <TouchableOpacity 
-          onPress={handleBackPress}
-          style={[styles.backButton, {backgroundColor: getBackButtonColor()}]}
-        >
-          <Text style={styles.buttonText}>{getBackButtonText()}</Text>
-        </TouchableOpacity>
-      </ScrollView>
+      <LinearGradient
+        colors={['#fff', '#3895d3', '#000000']}
+        locations={[0.03, 0.57, 0.97]}
+        start={{ x: 0.5, y: 0.5 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.container}
+      >
+        <ScrollView style={styles.detailContainer} contentContainerStyle={styles.detailContent}>
+          <Text style={[styles.welcomeText, isSmallScreen && styles.welcomeTextSmall]}>
+            Welcome, {userName}!
+          </Text>
+          <Text style={[styles.courseTitle, isSmallScreen && styles.courseTitleSmall]}>
+            {selectedCourse.title}
+          </Text>
+          
+          <Text style={[styles.courseDescription, isSmallScreen && styles.courseDescriptionSmall]}>
+            {selectedCourse.description}
+          </Text>
+          
+          <FlatList
+            scrollEnabled={false}
+            data={selectedCourse.questions || selectedCourse.Standard}
+            keyExtractor={(item, index) => index.toString()}
+            renderItem={({ item }) => (
+              <View style={[styles.questionItem, isSmallScreen && styles.questionItemSmall]}>
+                <Text style={[styles.questionText, isSmallScreen && styles.questionTextSmall]}>{item}</Text>
+              </View>
+            )}
+          />
+          
+          <Button 
+            text="Back to Courses"
+            onPress={() => setSelectedCourse(null)}
+            type="fill"
+            style={[styles.actionButton, isSmallScreen && styles.actionButtonSmall]}
+          />
+        </ScrollView>
+      </LinearGradient>
     );
   }
 
-  if (showCourseList) {
-    return (
+  // Default: show course list
+  return (
+    <LinearGradient
+      colors={['#fff', '#3895d3', '#000000']}
+      locations={[0.03, 0.57, 0.97]}
+      start={{ x: 0.5, y: 0.5 }}
+      end={{ x: 1, y: 1 }}
+      style={styles.container}
+    >
       <View style={styles.courseListContainer}>
-        <Text style={styles.welcomeText}>
+        <Text style={[styles.welcomeText, isSmallScreen && styles.welcomeTextSmall]}>
           Welcome, {userName}!
         </Text>
-        <Text style={styles.availableCoursesTitle}>
+        <Text style={[styles.availableCoursesTitle, isSmallScreen && styles.availableCoursesTitleSmall]}>
           Available Courses
         </Text>
 
@@ -367,7 +275,8 @@ export default function Courses() {
           renderItem={({ item }) => (
             <View style={[
               styles.courseCard,
-              { width: imageDimensions.cardWidth }
+              { width: imageDimensions.cardWidth },
+              isSmallScreen && styles.courseCardSmall
             ]}>
               <Image 
                 source={item.image} 
@@ -376,228 +285,219 @@ export default function Courses() {
                   { 
                     width: imageDimensions.courseImage.width,
                     height: imageDimensions.courseImage.height 
-                  }
+                  },
+                  isSmallScreen && styles.courseImageSmall
                 ]} 
                 resizeMode="contain"
               />
-              <View style={styles.priceContainer}>
-                <Text style={styles.priceText}>{item.price}</Text>
+              <View style={[styles.priceContainer, isSmallScreen && styles.priceContainerSmall]}>
+                <Text style={[styles.priceText, isSmallScreen && styles.priceTextSmall]}>{item.price}</Text>
               </View>
-              <Text style={styles.courseTitleText}>{item.title}</Text>
-              <Text style={styles.courseDescText} numberOfLines={2}>
+              <Text style={[styles.courseTitleText, isSmallScreen && styles.courseTitleTextSmall]}>{item.title}</Text>
+              <Text style={[styles.courseDescText, isSmallScreen && styles.courseDescTextSmall]} numberOfLines={2}>
                 {item.description}
               </Text>
-              <TouchableOpacity 
+              <Button 
+                text="Explore Questions"
                 onPress={() => setSelectedCourse(item)}
-                style={styles.exploreButton}
-              >
-                <Text style={styles.exploreButtonText}>Explore Questions</Text>
-              </TouchableOpacity>
+                type="fill"
+                style={[styles.exploreButton, isSmallScreen && styles.exploreButtonSmall]}
+              />
             </View>
           )}
         />
         
-        {/* SIMPLIFIED BACK BUTTON - CONSISTENT BEHAVIOR */}
-        <TouchableOpacity 
-          onPress={handleBackPress}
-          style={[styles.backButton, {backgroundColor: getBackButtonColor()}]}
-        >
-          <Text style={styles.buttonText}>{getBackButtonText()}</Text>
-        </TouchableOpacity>
+        <Button 
+          text="Exit Back to Home"
+          onPress={handleNavigateToFlashCard}
+          type="outline"
+          style={[styles.actionButton, isSmallScreen && styles.actionButtonSmall]}
+        />
       </View>
-    );
-  }
-
-  return (
-    <View style={styles.mainContainer}>
-      <Image 
-        source={require('../../assets/images/bigback.jpg')} 
-        style={[
-          styles.backgroundImage, 
-          { 
-            width: imageDimensions.backgroundImage.width,
-            height: imageDimensions.backgroundImage.height 
-          }
-        ]} 
-        resizeMode="cover"
-      />
-      <ScrollView contentContainerStyle={styles.container}>
-        {showBalloons && (
-          <>
-            <Balloon color="#FF6B6B" size={isDesktop ? 60 : isSmallPhone ? 30 : isTablet ? 50 : 40} duration={3000} delay={30} />
-            <Balloon color="#4ECDC4" size={isDesktop ? 70 : isSmallPhone ? 35 : isTablet ? 60 : 50} duration={3500} delay={700} />
-            <Balloon color="#FFE66D" size={isDesktop ? 65 : isSmallPhone ? 32 : isTablet ? 55 : 45} duration={3200} delay={700} />
-            <Balloon color="#6B5B95" size={isDesktop ? 55 : isSmallPhone ? 28 : isTablet ? 45 : 35} duration={2800} delay={900} />
-            <Balloon color="#88D8B0" size={isDesktop ? 75 : isSmallPhone ? 38 : isTablet ? 65 : 55} duration={4000} delay={1000} />
-          </>
-        )}
-        
-        {/* Video Player */}
-        <View style={[
-          styles.videoContainer, 
-          { 
-            width: imageDimensions.videoContainer.width,
-            height: imageDimensions.videoContainer.height 
-          }
-        ]}>
-          {isVideoVisible ? (
-            renderVideoPlayer()
-          ) : (
-            <TouchableOpacity 
-              style={styles.videoPlaceholder}
-              onPress={handlePlayVideo}
-            >
-              <View style={styles.videoPlaceholderContent}>
-                <Ionicons name="play-circle" size={isDesktop ? 60 : isSmallPhone ? 30 : 50} color="white" />
-                <Text style={styles.videoPlaceholderText}>Tap to play video</Text>
-              </View>
-            </TouchableOpacity>
-          )}
-        </View>
-        
-        <Text style={styles.exploreTitle}>Our Courses</Text>
-        
-        <Text style={styles.welcomeText}>
-          Welcome, {userName}!
-        </Text>
-        <TouchableOpacity 
-          onPress={handleBrowseCourses}
-          style={styles.browseButton}
-        >
-          <Text style={styles.browseButtonText}>Browse Courses</Text>
-        </TouchableOpacity>
-
-        {/* SIMPLIFIED BACK BUTTON - CONSISTENT BEHAVIOR */}
-        <TouchableOpacity 
-          onPress={handleBackPress}
-          style={[styles.backButton, {backgroundColor: getBackButtonColor(), marginTop: 20, marginBottom: 40}]}
-        >
-          <Text style={styles.buttonText}>{getBackButtonText()}</Text>
-        </TouchableOpacity>
-      </ScrollView>
-    </View>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  mainContainer: {
-    flex: 1,
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#f5f5f5',
-  },
-  backgroundImage: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
   container: {
-    flexGrow: 1,
-    padding: isSmallPhone ? 10 : isPhone ? 15 : isTablet ? 20 : 25,
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: height,
-    width: '100%',
-    maxWidth: '100%',
+    padding: 1,
+    width: Platform.OS === "web" ? '100vw' : '100%',
+    marginLeft: Platform.OS === "web" ? 'calc(-50vw + 50%)' : 0,
+    left: Platform.OS === "web" ? 0 : 'auto',
+    right: Platform.OS === "web" ? 0 : 'auto',
+    position: Platform.OS === "web" ? 'relative' : 'static',
+    alignSelf: "stretch",
+    // Web-specific: center and limit max width
+    ...Platform.select({
+      web: {
+        maxWidth: 1400,
+        marginLeft: 'auto',
+        marginRight: 'auto',
+        width: '100%',
+      },
+    }),
   },
   loadingContainer: {
-    padding: 20, 
+    flex: 1,
+    padding: vw(5), 
     alignItems: 'center', 
     justifyContent: 'center', 
-    flex: 1,
     width: '100%',
-    backgroundColor: '#fff',
+  },
+  loadingText: {
+    fontSize: vw(4.5),
+    textAlign: 'center',
+    width: '100%',
+    color: '#611414ff',
+    textShadowColor: 'rgba(0, 0, 0, 0.3)',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 2,
+    // Web font
+    ...Platform.select({
+      web: {
+        fontFamily: "'Outfit', sans-serif",
+      },
+      default: {
+        // Use system default on native
+        fontWeight: 'normal',
+      },
+    }),
   },
   detailContainer: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: 'transparent',
     width: '100%',
   },
   detailContent: {
-    padding: isSmallPhone ? 15 : isPhone ? 18 : isTablet ? 22 : 26,
+    paddingHorizontal: vw(5),
+    paddingBottom: vh(4),
     width: '100%',
     maxWidth: '100%',
+    // Web: limit width and center
+    ...Platform.select({
+      web: {
+        maxWidth: 800,
+        alignSelf: 'center',
+      },
+    }),
   },
   courseListContainer: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: 'transparent',
     width: '100%',
   },
   courseListContent: {
-    padding: isSmallPhone ? 10 : isPhone ? 15 : isTablet ? 18 : 22,
+    paddingHorizontal: vw(5),
+    paddingBottom: vh(4),
     width: '100%',
     maxWidth: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  loadingText: {
-    fontSize: isSmallPhone ? 16 : isPhone ? 18 : isTablet ? 20 : 22,
-    fontFamily: 'Roboto-Regular',
-    textAlign: 'center',
-    width: '100%',
-  },
-  exploreTitle: {
-    fontSize: isSmallPhone ? 22 : isPhone ? 26 : isTablet ? 30 : 34, 
-    marginBottom: isSmallPhone ? 12 : isPhone ? 15 : isTablet ? 18 : 22, 
-    marginTop: isSmallPhone ? 20 : isPhone ? 25 : isTablet ? 30 : 35, 
-    fontWeight: 'bold', 
-    color: '#fff',
-    textAlign: 'center',
-    width: '100%',
-    paddingHorizontal: 10,
-    textShadowColor: 'rgba(0, 0, 0, 0.75)',
-    textShadowOffset: { width: 2, height: 2 },
-    textShadowRadius: 5,
+    backgroundColor: 'transparent',
   },
   welcomeText: {
-    fontSize: isSmallPhone ? 16 : isPhone ? 18 : isTablet ? 20 : 24,
-    marginBottom: isSmallPhone ? 15 : isPhone ? 18 : isTablet ? 22 : 26,
-    fontFamily: 'Roboto-Regular',
-    zIndex: 1,
-    color: '#fff',
-    textAlign: 'center',
-    width: '100%',
-    paddingHorizontal: 10,
+    fontSize: vw(4.5),
+    textAlign: "center",
+    marginTop: vh(5),
+    color: '#c70d0dff',
+    marginBottom: vh(1),
+    paddingHorizontal: vw(4),
     textShadowColor: 'rgba(0, 0, 0, 0.75)',
     textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 3,
+    // Web font
+    ...Platform.select({
+      web: {
+        fontFamily: "'Outfit', sans-serif",
+      },
+      default: {
+        fontWeight: 'normal',
+      },
+    }),
+  },
+  welcomeTextSmall: {
+    fontSize: vw(4),
+    marginBottom: vh(2.5),
   },
   availableCoursesTitle: {
-    fontFamily: "outfit-bold",
-    fontSize: isSmallPhone ? 20 : isPhone ? 24 : isTablet ? 28 : 32,
-    marginBottom: isSmallPhone ? 15 : isPhone ? 18 : isTablet ? 22 : 26,
-    textAlign: 'center',
-    width: '100%',
-    paddingHorizontal: 10,
-    color: '#333',
+    fontSize: vw(5.5),
+    textAlign: "center",
+    marginBottom: vh(2),
+    color: '#ff4000',
+    paddingHorizontal: vw(4),
+    textShadowColor: 'rgba(0, 0, 0, 0.75)',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 3,
+    // Web font
+    ...Platform.select({
+      web: {
+        fontFamily: "'Outfit', sans-serif",
+        fontWeight: 'bold',
+      },
+      default: {
+        fontWeight: 'bold',
+      },
+    }),
+  },
+  availableCoursesTitleSmall: {
+    fontSize: vw(5),
+    marginBottom: vh(1.5),
   },
   courseTitle: {
-    fontFamily: "outfit-bold",
-    fontSize: isSmallPhone ? 20 : isPhone ? 24 : isTablet ? 28 : 32,
-    marginBottom: isSmallPhone ? 12 : isPhone ? 15 : isTablet ? 18 : 22,
-    textAlign: 'center',
-    width: '100%',
-    paddingHorizontal: 10,
-    color: '#333',
+    fontSize: vw(4.5),
+    textAlign: "center",
+    marginBottom: vh(1.5),
+    color: '#ff4000',
+    paddingHorizontal: vw(4),
+    textShadowColor: 'rgba(0, 0, 0, 0.75)',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 3,
+    // Web font
+    ...Platform.select({
+      web: {
+        fontFamily: "'Outfit', sans-serif",
+        fontWeight: 'bold',
+      },
+      default: {
+        fontWeight: 'bold',
+      },
+    }),
+  },
+  courseTitleSmall: {
+    fontSize: vw(5),
+    marginBottom: vh(1.2),
   },
   courseDescription: {
-    marginBottom: isSmallPhone ? 15 : isPhone ? 18 : isTablet ? 22 : 26,
-    fontStyle: 'italic',
-    fontSize: isSmallPhone ? 14 : isPhone ? 16 : isTablet ? 18 : 20,
-    fontFamily: 'Roboto-Italic',
-    textAlign: 'center',
-    width: '100%',
-    paddingHorizontal: 10,
-    color: '#666',
+    fontSize: vw(4),
+    textAlign: "center",
+    marginBottom: vh(2),
+    color: '#ff4000',
+    paddingHorizontal: vw(4),
+    textShadowColor: 'rgba(0, 0, 0, 0.75)',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 3,
+    // Web font
+    ...Platform.select({
+      web: {
+        fontFamily: "'Outfit', sans-serif",
+      },
+      default: {
+        fontWeight: 'normal',
+      },
+    }),
+  },
+  courseDescriptionSmall: {
+    fontSize: vw(3.5),
+    marginBottom: vh(1.5),
   },
   questionItem: {
-    padding: isSmallPhone ? 12 : isPhone ? 14 : isTablet ? 16 : 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    marginVertical: isSmallPhone ? 6 : isPhone ? 8 : isTablet ? 10 : 12,
-    borderRadius: 10,
-    marginHorizontal: 5,
+    padding: vw(3.5),
+    marginVertical: vh(1),
+    borderRadius: vw(2.5),
+    marginHorizontal: vw(1.2),
     width: '100%',
     maxWidth: '100%',
     shadowColor: '#000',
@@ -605,44 +505,94 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 3,
     elevation: 3,
+    // Web: softer shadow and background
+    ...Platform.select({
+      web: {
+        backgroundColor: 'rgba(255,255,255,0.9)',
+        boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
+      },
+    }),
+  },
+  questionItemSmall: {
+    padding: vw(3),
+    marginVertical: vh(0.8),
   },
   questionText: {
-    fontSize: isSmallPhone ? 14 : isPhone ? 16 : isTablet ? 18 : 20,
-    fontFamily: 'Roboto-Regular',
-    lineHeight: isSmallPhone ? 18 : isPhone ? 20 : isTablet ? 22 : 24,
+    fontSize: vw(4),
+    lineHeight: vw(5),
     width: '100%',
     color: '#333',
+    // Web font
+    ...Platform.select({
+      web: {
+        fontFamily: "'Outfit', sans-serif",
+      },
+      default: {
+        fontWeight: 'normal',
+      },
+    }),
+  },
+  questionTextSmall: {
+    fontSize: vw(3.5),
+    lineHeight: vw(4.5),
   },
   row: {
     justifyContent: "space-around",
-    marginBottom: isSmallPhone ? 12 : isPhone ? 15 : isTablet ? 18 : 22,
+    marginBottom: vh(2),
     width: '100%',
-    paddingHorizontal: 10,
+    paddingHorizontal: vw(2.5),
+    backgroundColor: 'transparent',
+    // Web: use gap for even spacing
+    ...Platform.select({
+      web: {
+        display: 'flex',
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: vw(2),
+      },
+    }),
   },
   courseCard: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: isSmallPhone ? 12 : isPhone ? 15 : isTablet ? 18 : 20,
-    margin: isSmallPhone ? 8 : isPhone ? 10 : isTablet ? 12 : 15,
+    borderRadius: vw(3),
+    padding: vw(4),
+    margin: vw(3),
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    elevation: 5,
+    shadowColor: '#bdb5b5ff',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 8,
     alignSelf: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.09)',
+    // Web: limit maximum width and add background
+    ...Platform.select({
+      web: {
+        maxWidth: 380,
+        backgroundColor: 'rgba(255,255,255,0.95)',
+        boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+        margin: vw(1.5),
+      },
+    }),
+  },
+  courseCardSmall: {
+    padding: vw(3),
+    margin: vw(2),
   },
   courseImage: {
-    borderRadius: 10,
-    marginBottom: isSmallPhone ? 10 : isPhone ? 12 : isTablet ? 14 : 16,
-    backgroundColor: '#f8f9fa',
+    borderRadius: vw(2.5),
+    marginBottom: vh(1.5),
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
     alignSelf: 'center',
+  },
+  courseImageSmall: {
+    marginBottom: vh(1),
   },
   priceContainer: {
     backgroundColor: 'orange',
-    borderRadius: 10,
-    padding: isSmallPhone ? 8 : isPhone ? 10 : isTablet ? 12 : 14,
-    marginBottom: isSmallPhone ? 10 : isPhone ? 12 : isTablet ? 14 : 16,
+    borderRadius: vw(2.5),
+    padding: vw(2.5),
+    marginBottom: vh(1.5),
     alignItems: 'center',
     width: '100%',
     shadowColor: '#000',
@@ -650,125 +600,125 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 3,
     elevation: 3,
+  },
+  priceContainerSmall: {
+    padding: vw(2),
+    marginBottom: vh(1),
   },
   priceText: {
     fontWeight: 'bold',
     color: 'white',
-    fontSize: isSmallPhone ? 14 : isPhone ? 16 : isTablet ? 18 : 20,
-    fontFamily: 'Roboto-Bold',
+    fontSize: vw(4),
+    // Web font
+    ...Platform.select({
+      web: {
+        fontFamily: "'Outfit', sans-serif",
+      },
+      default: {
+        // Native uses fontWeight already
+      },
+    }),
+  },
+  priceTextSmall: {
+    fontSize: vw(3.5),
   },
   courseTitleText: {
     fontWeight: 'bold',
-    fontSize: isSmallPhone ? 16 : isPhone ? 18 : isTablet ? 20 : 22,
-    marginBottom: isSmallPhone ? 8 : isPhone ? 10 : isTablet ? 12 : 14,
-    textAlign: 'center',
-    fontFamily: 'Roboto-Bold',
+    fontSize: vw(4.5),
+    textAlign: "center",
+    marginBottom: vh(1.2),
     width: '100%',
     color: '#333',
+    // Web font
+    ...Platform.select({
+      web: {
+        fontFamily: "'Outfit', sans-serif",
+      },
+      default: {
+        // Native uses fontWeight already
+      },
+    }),
+  },
+  courseTitleTextSmall: {
+    fontSize: vw(4),
+    marginBottom: vh(1),
   },
   courseDescText: {
-    fontSize: isSmallPhone ? 13 : isPhone ? 15 : isTablet ? 17 : 19,
-    fontStyle: 'italic',
-    marginBottom: isSmallPhone ? 10 : isPhone ? 12 : isTablet ? 14 : 16,
-    textAlign: 'center',
-    fontFamily: 'Roboto-Italic',
+    fontSize: vw(3.8),
+    textAlign: "center",
+    marginBottom: vh(1.5),
     width: '100%',
     color: '#666',
-    lineHeight: isSmallPhone ? 16 : isPhone ? 18 : isTablet ? 20 : 22,
+    lineHeight: vw(5),
+    // Web font
+    ...Platform.select({
+      web: {
+        fontFamily: "'Outfit', sans-serif",
+      },
+      default: {
+        fontWeight: 'normal',
+      },
+    }),
+  },
+  courseDescTextSmall: {
+    fontSize: vw(3.3),
+    marginBottom: vh(1.2),
+    lineHeight: vw(4.5),
   },
   exploreButton: {
-    backgroundColor: '#0075ff',
-    padding: isSmallPhone ? 10 : isPhone ? 12 : isTablet ? 14 : 16,
-    borderRadius: 10,
+    marginVertical: vh(1),
+  },
+  exploreButtonSmall: {
+    marginVertical: vh(0.8),
+  },
+  actionButton: {
+    marginVertical: vh(8),
+  },
+  actionButtonSmall: {
+    marginVertical: vh(0.8),
+  },
+  button: {
+    padding: vw(3.5),
+    width: "90%",
+    borderRadius: vw(4.5),
     alignItems: 'center',
-    width: '100%',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 3,
-    elevation: 3,
-  },
-  exploreButtonText: {
-    color: 'white',
-    fontSize: isSmallPhone ? 13 : isPhone ? 15 : isTablet ? 17 : 19,
-    fontFamily: 'Roboto-Medium',
-    fontWeight: 'bold',
-  },
-  backButton: {
-    padding: isSmallPhone ? 14 : isPhone ? 16 : isTablet ? 18 : 20,
-    borderRadius: 10,
-    marginTop: isSmallPhone ? 18 : isPhone ? 22 : isTablet ? 26 : 30,
+    marginBottom: vh(1),
+    justifyContent: 'center',
     alignSelf: 'center',
-    minWidth: isSmallPhone ? 180 : isPhone ? 200 : isTablet ? 220 : 240,
-    width: 'auto',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 5,
+    marginHorizontal: vw(5),
+    // Web: limit button width
+    ...Platform.select({
+      web: {
+        maxWidth: 400,
+      },
+    }),
   },
-  browseButton: {
-    backgroundColor: '#0075ff', 
-    padding: isSmallPhone ? 16 : isPhone ? 18 : isTablet ? 20 : 22, 
-    borderRadius: 12,
-    zIndex: 1,
-    minWidth: isSmallPhone ? 200 : isPhone ? 220 : isTablet ? 240 : 260,
-    marginHorizontal: 10,
-    width: 'auto',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 5,
+  fillButton: {
+    backgroundColor: "#0075ff",
+  },
+  outlineButton: {
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderColor: "#0075ff",
   },
   buttonText: {
-    color: 'white',
-    textAlign: 'center',
-    fontSize: isSmallPhone ? 15 : isPhone ? 17 : isTablet ? 19 : 21,
-    fontFamily: 'Roboto-Medium',
-    fontWeight: 'bold',
+    textAlign: "center",
+    fontSize: vw(3.0),
+    fontWeight: '700',
+    // Web font
+    ...Platform.select({
+      web: {
+        fontFamily: "'Outfit', sans-serif",
+      },
+      default: {
+        // Native uses fontWeight already
+      },
+    }),
   },
-  browseButtonText: {
-    color: 'white',
-    fontSize: isSmallPhone ? 15 : isPhone ? 17 : isTablet ? 19 : 21,
-    fontFamily: 'Roboto-Medium',
-    textAlign: 'center',
-    fontWeight: 'bold',
+  fillText: {
+    color: "#fff",
   },
-  videoContainer: {
-    borderRadius: 12,
-    marginBottom: isSmallPhone ? 18 : isPhone ? 22 : isTablet ? 26 : 30,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 6,
-    alignSelf: 'center',
-    borderWidth: 3,
-    borderColor: 'rgba(255, 255, 255, 0.4)',
-  },
-  videoPlayer: {
-    width: '100%',
-    height: '100%',
-  },
-  videoPlaceholder: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#2c3e50',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  videoPlaceholderContent: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  videoPlaceholderText: {
-    color: 'white',
-    marginTop: 10,
-    fontSize: isSmallPhone ? 13 : isPhone ? 15 : isTablet ? 17 : 19,
-    textAlign: 'center',
-    paddingHorizontal: 10,
-    fontWeight: 'bold',
+  outlineText: {
+    color: "#fff",
   },
 });

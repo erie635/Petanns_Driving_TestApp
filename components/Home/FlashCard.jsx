@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Image, StyleSheet, Dimensions, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, Image, StyleSheet, Dimensions, Alert, ActivityIndicator, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { getAuth } from 'firebase/auth';
 import { getFirestore, collection, query, where, getDocs } from 'firebase/firestore';
+import { LinearGradient } from 'expo-linear-gradient';
 
 const auth = getAuth();
 const db = getFirestore();
@@ -18,11 +19,11 @@ const flashcardOptions = [
     image: require("../../assets/images/free07.jpg")
   },
   {
-    name: "Let's Do Exams",
+    name: "Test Exams",
     image: require("../../assets/images/exams.jpg")
   },
   {
-    name: "Revision For The Questions",
+    name: "General Question and Answers",
     image: require("../../assets/images/roads.jpg")
   }
 ];
@@ -70,23 +71,29 @@ export default function Flashcard() {
       router.push('/Courses');
     } else if (optionName === "Revision Paper") {
       router.push('/PaperRevision');
-    } else if (optionName === "Let's Do Exams") {
+    } else if (optionName === "Test Exams") {
       if (loading) return;
       
       const hasPaid = await checkPaymentStatus();
       
       if (hasPaid) {
-        router.push('/Question');
+        router.push('/Questions');
       } else {
         router.push('/Pay');
       }
-    } else if (optionName === "Revision For The Questions") {
+    } else if (optionName === "General Question and Answers") {
       router.push('/Revision');
     }
   };
 
   return (
-    <View style={styles.container}>
+    <LinearGradient
+      colors={['#c98b8b', '#3895d3', '#000000']}
+      locations={[0.03, 0.57, 0.97]}
+      start={{ x: 0.5, y: 0.5 }}
+      end={{ x: 1, y: 1 }}
+      style={styles.container}
+    >
       <Text style={styles.title}>Study Materials</Text>
       
       {loading && (
@@ -116,7 +123,7 @@ export default function Flashcard() {
                 <Image 
                   source={option.image} 
                   style={styles.optionImage} 
-                  resizeMode="contain"
+                  resizeMode="cover"
                 />
               </View>
               <Text style={styles.optionText}>{option.name}</Text>
@@ -124,21 +131,30 @@ export default function Flashcard() {
           </TouchableOpacity>
         ))}
       </ScrollView>
-    </View>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    // ✅ FULL-WIDTH LOGIC:
+    width: Platform.OS === "web" ? '100vw' : '100%',
+    marginLeft: Platform.OS === "web" ? 'calc(-50vw + 50%)' : 0,
+    left: Platform.OS === "web" ? 0 : 'auto',
+    right: Platform.OS === "web" ? 0 : 'auto',
+    position: Platform.OS === "web" ? 'relative' : 'static',
+    alignSelf: "stretch",
   },
   title: {
     fontSize: 24,
     fontWeight: 'bold',
     textAlign: 'center',
-    color: '#002D04',
+    color: '#ffffff', // ✅ CHANGED: White text for better contrast on gradient
     marginVertical: 20,
+    textShadowColor: 'rgba(0, 0, 0, 0.3)',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 2,
   },
   optionsContainer: {
     flex: 1,
@@ -148,12 +164,13 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
   optionButton: {
-    backgroundColor: '#f8f9fa',
     borderRadius: 12,
     padding: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#e8e8e8',
+    backgroundColor: 'rgba(255, 255, 255, 0.1)', // ✅ ADDED: Semi-transparent background
+    borderColor: 'rgba(255, 255, 255, 0.2)', // ✅ CHANGED: Lighter border
+    backdropFilter: 'blur(10px)',
   },
   disabledButton: {
     opacity: 0.5,
@@ -168,7 +185,11 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     borderRadius: 8,
     overflow: 'hidden',
-    backgroundColor: '#f0f0f0',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    backdropFilter: 'blur(10px)',
+    WebkitBackdropFilter: 'blur(10px)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
   },
   optionImage: {
     width: '100%',
@@ -177,8 +198,11 @@ const styles = StyleSheet.create({
   optionText: {
     fontSize: 18,
     fontWeight: '500',
-    color: '#002D04',
+    color: '#ffffff', // ✅ CHANGED: White text for better contrast
     textAlign: 'center',
+    textShadowColor: 'rgba(0, 0, 0, 0.3)',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 2,
   },
   loadingContainer: {
     alignItems: 'center',
@@ -187,7 +211,9 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 10,
     fontSize: 16,
-    color: '#666',
+    color: '#ffffff', // ✅ CHANGED: White text for better contrast
+    textShadowColor: 'rgba(0, 0, 0, 0.3)',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 2,
   },
 });
-

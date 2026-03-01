@@ -907,7 +907,7 @@ export default function AdminPortal() {
                 disabled={loading}
               >
                 {loading ? (
-                  <ActivityIndicator size="small" color="#fff" />
+                  <ActivityIndicator size="small" color="#880a0aff" />
                 ) : (
                   <Text style={styles.updateButtonText}>
                     {selectedUser && hasMissingInfo(selectedUser) ? 'Complete Info' : 'Update'}

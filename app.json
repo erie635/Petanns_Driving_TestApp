@@ -1,53 +1,54 @@
 {
   "expo": {
-    "name": "salome",
+    "name": "Petanns Driving Test App",
     "slug": "salome",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
-    "scheme": "salome",
-    "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
+    "icon": "./assets/images/pds2.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/images/pds2.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
-      "supportsTablet": true,
       "bundleIdentifier": "com.petanns.driving",
-      "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
-      }
+      "supportsTablet": true
     },
     "android": {
+      "package": "com.petanns.driving",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
-      },
-      "edgeToEdgeEnabled": true,
-      "package": "com.anonymous.salome"
+        "foregroundImage": "./assets/images/pds2.png",
+        "backgroundColor": "#1873bc"
+      }
     },
     "web": {
-      "bundler": "metro",
-      "output": "Single",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/pds2.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
+          "backgroundColor": "#ffffff",
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "image": "./assets/images/pds2.png"
         }
-      ]
+      ],
+      "expo-secure-store",
+      "expo-font"
     ],
-    "experiments": {
-      "typedRoutes": true
-    },
     "extra": {
-      "router": {},
+      "router": {
+        "origin": false
+      },
       "eas": {
         "projectId": "4ce2165d-d2b2-4afb-8023-0d0c2a4f8578"
       }
-    }
+    },
+    "scheme": "salome"
   }
 }

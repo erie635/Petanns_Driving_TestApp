@@ -1,5 +1,12 @@
 # Welcome to your Expo app 👋
 
+· Designed and developed a simulation application for driving learners to practice their theory tests.
+· Implemented a dynamic quiz engine that randomizes questions from a database and provides instant feedback on answers.
+· Built a progress tracking feature that allows users to see their scores and identify weak areas.
+· Technologies used: e.g., JavaScript, React, React/Native Expo/Flask.
+
+
+
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
 ## Get started

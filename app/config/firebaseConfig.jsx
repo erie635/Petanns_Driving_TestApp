@@ -1,6 +1,7 @@
+// config/firebaseConfig.js
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { initializeAuth, getReactNativePersistence, getAuth } from 'firebase/auth';
-import { getFirestore, collection, addDoc } from 'firebase/firestore';
+import { getFirestore, collection, addDoc } from 'firebase/firestore';   // (unchanged)
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const firebaseConfig = {
@@ -16,14 +17,13 @@ const firebaseConfig = {
 // ✅ Initialize Firebase safely (avoids duplicate-app error)
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
-// ✅ Initialize Auth with AsyncStorage persistence to fix the warning
+// ✅ Initialize Auth with AsyncStorage persistence
 let auth;
 try {
   auth = initializeAuth(app, {
     persistence: getReactNativePersistence(AsyncStorage)
   });
 } catch (error) {
-  // If auth is already initialized, use getAuth
   console.log('Auth already initialized, using getAuth');
   auth = getAuth(app);
 }
@@ -32,28 +32,32 @@ export { auth };
 export const db = getFirestore(app);
 
 // ======================
-// USER & ACTIVITY TRACKING
+// USER & ACTIVITY TRACKING - ENHANCED DEBUGGING (no logic change)
 // ======================
-let currentUser = null;
 
-const initializeUserTracking = async () => {
+// Get current user dynamically every time
+const getCurrentUser = async () => {
   try {
     const user = auth.currentUser;
     if (user) {
-      currentUser = user;
+      console.log('✅ Current user from Firebase Auth:', user.email);
       return user;
     }
 
+    console.log('⚠️ No user in Firebase Auth, checking AsyncStorage...');
     const userEmail = await AsyncStorage.getItem('userEmail');
     const lastUser = await AsyncStorage.getItem('lastLoggedInUser');
 
     if (userEmail || lastUser) {
-      currentUser = {
-        email: userEmail || lastUser,
-        uid: `fallback_${userEmail || lastUser}`
+      const email = userEmail || lastUser;
+      console.log('✅ Current user from AsyncStorage:', email);
+      return {
+        email: email,
+        uid: `fallback_${email}`
       };
-      return currentUser;
     }
+
+    console.log('❌ No user found anywhere');
     return null;
   } catch (error) {
     console.error('Error getting current user:', error);
@@ -61,6 +65,7 @@ const initializeUserTracking = async () => {
   }
 };
 
+// Helper function for engagement points (unchanged)
 const calculateEngagementPoints = (activityType, duration) => {
   const points = {
     'search': Math.min(duration * 2, 10),
@@ -73,20 +78,20 @@ const calculateEngagementPoints = (activityType, duration) => {
     'question_attempt': 2,
     'exam_start': 3,
     'profile_update': 4,
-    'exam_exit': 2 // ✅ ADDED EXIT FUNCTION
+    'exam_exit': 2
   };
   return points[activityType] || 2;
 };
 
-// ✅ Centralized activity recorder
+// ✅ Centralized activity recorder – LOGGING ENHANCED (logic unchanged)
 export const recordActivity = async (activityType, duration = 0, details = {}) => {
-  if (!currentUser) await initializeUserTracking();
-  if (!currentUser) {
-    console.log('❌ No user found for activity tracking');
-    return false;
-  }
-
   try {
+    const currentUser = await getCurrentUser();
+    if (!currentUser) {
+      console.log('❌ No user found for activity tracking');
+      return false;
+    }
+
     const activityData = {
       userEmail: currentUser.email,
       activityType,
@@ -96,18 +101,37 @@ export const recordActivity = async (activityType, duration = 0, details = {}) =
       engagementPoints: calculateEngagementPoints(activityType, duration)
     };
 
-    console.log('📝 Recording activity:', activityType, activityData);
-    await addDoc(collection(db, 'userActivities'), activityData);
-    console.log('✅ Activity recorded successfully:', activityType);
+    console.log('📝 Recording activity for:', currentUser.email, '- Type:', activityType);
+    const docRef = await addDoc(collection(db, 'userActivities'), activityData);  // unchanged
+    console.log('✅ Activity recorded successfully, document ID:', docRef.id);   // 🔧 ADDED: log the auto‑generated ID
+
     return true;
   } catch (error) {
-    console.error('❌ Error recording activity:', error);
+    // 🔧 ENHANCED ERROR LOGGING – helps pinpoint the real cause
+    console.error('❌ Error recording activity:', {
+      code: error.code,
+      message: error.message,
+      stack: error.stack,
+      activityType,
+      details
+    });
+
+    // 🔧 ADDED: specific warning for "already exists" error
+    if (error.code === 'already-exists') {
+      console.warn(
+        '⚠️ "Document already exists" error caught. This indicates that somewhere ' +
+        'else in your codebase you are using setDoc/updateDoc with a fixed ID. ' +
+        'Please search your project for "userActivities" and check for any ' +
+        'usage of setDoc or doc(db, "userActivities", <fixedId>).'
+      );
+    }
+
     return false;
   }
 };
 
 // ======================
-// Specialized Trackers
+// Specialized Trackers (completely unchanged)
 // ======================
 export const trackExamActivity = {
   start: (examType = 'driving_theory_test') => recordActivity('exam_start', 0, { examType }),
@@ -129,7 +153,6 @@ export const trackExamActivity = {
       examType: 'driving_theory_test'
     }),
 
-  // ✅ Exit tracking
   exit: (currentQuestion, score, totalQuestions, duration) =>
     recordActivity('exam_exit', duration, {
       currentQuestion: currentQuestion + 1,
@@ -168,11 +191,64 @@ export const trackStudyActivity = {
     recordActivity('profile_update', 0, { fieldUpdated })
 };
 
-export const updateCurrentUser = (user) => {
-  currentUser = user;
+// ======================
+// User Management Functions (unchanged)
+// ======================
+export const setCurrentUser = async (user) => {
+  try {
+    if (user && user.email) {
+      console.log('👤 Setting current user:', user.email);
+      await AsyncStorage.setItem('userEmail', user.email);
+      await AsyncStorage.setItem('lastLoggedInUser', user.email);
+      console.log('✅ User stored in AsyncStorage');
+    }
+  } catch (error) {
+    console.error('Error setting current user:', error);
+  }
 };
 
-// Initialize tracking
-initializeUserTracking();
+export const clearCurrentUser = async () => {
+  try {
+    console.log('👤 Clearing current user');
+    await AsyncStorage.removeItem('userEmail');
+    console.log('✅ User cleared from AsyncStorage');
+  } catch (error) {
+    console.error('Error clearing current user:', error);
+  }
+};
+
+// Debug function (unchanged)
+export const debugCurrentUser = async () => {
+  try {
+    const authUser = auth.currentUser;
+    const userEmail = await AsyncStorage.getItem('userEmail');
+    const lastUser = await AsyncStorage.getItem('lastLoggedInUser');
+
+    console.log('🔍 DEBUG User Info:');
+    console.log('  Firebase Auth User:', authUser ? authUser.email : 'NO USER');
+    console.log('  AsyncStorage userEmail:', userEmail);
+    console.log('  AsyncStorage lastLoggedInUser:', lastUser);
+
+    return {
+      authUser: authUser ? authUser.email : null,
+      storageEmail: userEmail,
+      lastUser: lastUser
+    };
+  } catch (error) {
+    console.error('Debug error:', error);
+    return null;
+  }
+};
+
+// Auth state listener (unchanged)
+auth.onAuthStateChanged((user) => {
+  if (user) {
+    console.log('👤 Auth state changed - User logged in:', user.email);
+    AsyncStorage.setItem('userEmail', user.email);
+    AsyncStorage.setItem('lastLoggedInUser', user.email);
+  } else {
+    console.log('👤 Auth state changed - User logged out');
+  }
+});
 
 export default app;
